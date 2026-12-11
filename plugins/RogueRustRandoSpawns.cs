@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.8")]
+    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.9")]
     [Description("RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.")]
     public sealed class RogueRustRandoSpawns : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.8";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 8);
+        private const string PluginVersion = "2.1.9";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 9);
         [PluginReference]
         private Plugin ZoneManager;
 
@@ -33,6 +33,9 @@ namespace Oxide.Plugins
         private int _blockedTopologyMask;
         private bool _disabled;
         private bool _generationInProgress;
+        // True once the in-memory spawn points differ from the saved cache (points pruned or a save queued),
+        // so Unload rewrites the cache only when it has something new to keep.
+        private bool _spawnCacheDirty;
         private int _rejectedByTopology;
         private int _rejectedByTerrain;
         private int _rejectedBySlope;
@@ -70,7 +73,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            if (_config.Generation.UsePersistentCache && TotalSpawnCount > 0)
+            if (_config.Generation.UsePersistentCache && TotalSpawnCount > 0 && _spawnCacheDirty)
                 SaveSpawnCacheImmediate();
         }
 
@@ -289,6 +292,7 @@ namespace Oxide.Plugins
                 if (!IsCandidateStillValid(candidate))
                 {
                     points.RemoveAt(index);
+                    _spawnCacheDirty = true;
                     if (points.Count == 0)
                         break;
                     continue;
@@ -791,6 +795,7 @@ namespace Oxide.Plugins
         {
             try
             {
+                _spawnCacheDirty = true;
                 SaveDataDebounced(DataKey, BuildSpawnCache(), TimeSpan.FromSeconds(1));
             }
             catch (Exception exception)
@@ -804,6 +809,7 @@ namespace Oxide.Plugins
             try
             {
                 SaveData(DataKey, BuildSpawnCache());
+                _spawnCacheDirty = false;
             }
             catch (Exception exception)
             {
