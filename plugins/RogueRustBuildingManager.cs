@@ -11,7 +11,7 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.4")]
+    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.5")]
     [Description("Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.")]
     public sealed class RogueRustBuildingManager : RogueRustPlugin
     {
@@ -22,9 +22,9 @@ namespace Oxide.Plugins
         [RoguePermission] private const string NoCostPermission = "roguerustbuildingmanager.nocost";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustbuildingmanager.admin";
 
-        private const string PluginVersion = "1.2.4";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 4);
-        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 63);
+        private const string PluginVersion = "1.2.5";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 5);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         private const string DataKey = "RogueRustBuildingManager/players";
         private const string UiRoot = "RogueRustBuildingManager.Main";
@@ -332,6 +332,7 @@ namespace Oxide.Plugins
             public BuildingGrade.Enum OldGrade;
             public ulong OldSkin;
             public uint OldColour;
+            public uint Colour;
         }
 
         private sealed class Operation
@@ -496,7 +497,7 @@ namespace Oxide.Plugins
                 Skin = skin,
                 OldGrade = block.grade,
                 OldSkin = block.skinID,
-                OldColour = block.customColour
+                OldColour = block.colorId
             };
         }
 
@@ -522,8 +523,10 @@ namespace Oxide.Plugins
                                    !(change.Grade != block.grade && block.IsUpgradeBlocked());
                     if (applied)
                     {
-                        uint colour = change.Skin != 0UL && player != null ? BuildingBlock.GetShippingContainerBlockColourForPlayer(player) : 0u;
-                        applied = Buildings.Apply(block, change.Grade, change.Skin, colour, effects);
+                        // Undo restores the recorded colour; otherwise the player's own colour choice is used.
+                        applied = change.Colour != 0u
+                            ? Buildings.Apply(block, change.Grade, change.Skin, change.Colour, effects)
+                            : Buildings.Apply(block, change.Grade, change.Skin, change.Skin != 0UL ? player : null, effects);
                     }
 
                     if (applied) operation.Applied++;
@@ -630,7 +633,7 @@ namespace Oxide.Plugins
             {
                 BuildingBlock block = change.Block;
                 if (block == null || block.IsDestroyed) continue;
-                operation.Changes.Add(new Change { Block = block, Grade = change.OldGrade, Skin = change.OldSkin, OldGrade = block.grade, OldSkin = block.skinID });
+                operation.Changes.Add(new Change { Block = block, Grade = change.OldGrade, Skin = change.OldSkin, OldGrade = block.grade, OldSkin = block.skinID, OldColour = block.colorId, Colour = change.OldColour });
             }
 
             Buildings.Give(player, record.Paid);
@@ -665,8 +668,7 @@ namespace Oxide.Plugins
                 block.PayForUpgrade(block.blockDefinition.GetGrade(grade, skin), player);
             }
 
-            uint colour = skin != 0UL ? BuildingBlock.GetShippingContainerBlockColourForPlayer(player) : 0u;
-            return Buildings.Apply(block, grade, skin, colour, _config.General.PlayEffects);
+            return Buildings.Apply(block, grade, skin, skin != 0UL ? player : null, _config.General.PlayEffects);
         }
 
         private void OnEntityBuilt(Planner planner, GameObject gameObject)
@@ -749,7 +751,7 @@ namespace Oxide.Plugins
                 if (block == null || block.IsDestroyed || player == null || block.grade != grade || block.skinID != 0UL) return;
                 ulong wanted = SkinFor(block, player, grade, chosen);
                 if (wanted != 0UL)
-                    Buildings.Apply(block, grade, wanted, BuildingBlock.GetShippingContainerBlockColourForPlayer(player), false);
+                    Buildings.Apply(block, grade, wanted, player, false);
             });
         }
 
