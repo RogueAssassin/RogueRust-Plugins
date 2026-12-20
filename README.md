@@ -4,7 +4,7 @@ A maintained collection of **Rust server plugins** from **RogueRust, created by 
 
 **Website:** [plugins.roguegaming.com.au](https://plugins.roguegaming.com.au) — the catalogue, documentation and downloads in one place.
 
-**Current plugins require RogueRust 4.4.75 or newer (4.4.83 recommended).** They declare a default level for each permission, which older DLLs do not understand, so they will not compile against them. HeliLeashControl has no permissions and still runs on 4.4.69 or newer. BuildingManager 1.2.5 requires 4.4.83.
+**Current plugins require RogueRust 4.4.75 or newer (4.4.83 recommended).** They declare a default level for each permission, which older DLLs do not understand, so they will not compile against them. HeliLeashControl has no permissions and still runs on 4.4.69 or newer. BuildingManager 1.2.5 or newer and DeployableRecycler require 4.4.83.
 
 **Default permissions:** the first time a plugin loads, RogueRust grants its player permissions to Oxide's `default` group, which every player is in, and its admin permissions to the `admin` group. Each permission is granted once. Revoke one and it stays revoked, and a permission you had already granted to a group is left as you set it. Permissions that change what someone sees or get round normal rules (such as `roguerustbuildingmanager.nocost`, `roguerustskins.bypassauth`, `roguerustremovaltool.override` and the DeathNotes opt-outs) are never granted automatically. To turn automatic grants off, set `Auto Grant Default Permissions` to `false` in `oxide/data/RogueRust/permission_defaults.json`. Each plugin's documentation lists the default for every permission.
 
@@ -21,6 +21,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustCustomPlayerMessages](docs/RogueRustCustomPlayerMessages.md)** | `3.1.9` | Custom connect/disconnect messages and player-list commands. | [Source](plugins/RogueRustCustomPlayerMessages.cs) |
 | **[RogueRustDayNightScheduler](docs/RogueRustDayNightScheduler.md)** | `3.1.8` | Day/night duration scheduling and protected time controls. | [Source](plugins/RogueRustDayNightScheduler.cs) |
 | **[RogueRustDeathNotes](docs/RogueRustDeathNotes.md)** | `2.5.10` | Death notification engine with native GUI output and player controls. | [Source](plugins/RogueRustDeathNotes.cs) |
+| **[RogueRustDeployableRecycler](docs/RogueRustDeployableRecycler.md)** | `1.0.0` | Recyclers players buy from merchants, place in their base and customise. | [Source](plugins/RogueRustDeployableRecycler.cs) |
 | **[RogueRustEventDirector](docs/RogueRustEventDirector.md)** | `1.4.7` | Managed Rust world-event scheduling with vanilla-spawn suppression (including Bradley), dry-land airdrop and crate placement, Bradley and airdrop map markers, startup staggering, randomized GameTips and CH47 crate direction. | [Source](plugins/RogueRustEventDirector.cs) |
 | **[RogueRustFuelStackOptimizer](docs/RogueRustFuelStackOptimizer.md)** | `2.1.9` | Optimises dedicated Rust fuel containers through cached discovery. | [Source](plugins/RogueRustFuelStackOptimizer.cs) |
 | **[RogueRustFurnaceSplitter](docs/RogueRustFurnaceSplitter.md)** | `2.1.10` | Furnace splitting, fuel management, ETA and responsive UI. | [Source](plugins/RogueRustFurnaceSplitter.cs) |
@@ -30,7 +31,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustHeliLeashControl](docs/RogueRustHeliLeashControl.md)** | `2.1.8` | Keeps damaged Patrol Helicopters near the last valid attacker. | [Source](plugins/RogueRustHeliLeashControl.cs) |
 | **[RogueRustRandoSpawns](docs/RogueRustRandoSpawns.md)** | `2.1.9` | Random respawns with biome weighting and topology/zone protection. | [Source](plugins/RogueRustRandoSpawns.cs) |
 | **[RogueRustRemovalTool](docs/RogueRustRemovalTool.md)** | `2.0.8` | RogueRust-native building and deployable removal tool. | [Source](plugins/RogueRustRemovalTool.cs) |
-| **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.1.8` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
+| **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.2.0` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
 | **[RogueRustServerRestarter](docs/RogueRustServerRestarter.md)** | `2.1.8` | Safe scheduled restarts with chat/game-tip/GUI warnings. | [Source](plugins/RogueRustServerRestarter.cs) |
 | **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.11` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
 | **[RogueRustTurretLimitOverride](docs/RogueRustTurretLimitOverride.md)** | `2.1.10` | Configures Rust turret interference ConVars. | [Source](plugins/RogueRustTurretLimitOverride.cs) |

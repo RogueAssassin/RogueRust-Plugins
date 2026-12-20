@@ -9,14 +9,14 @@ using Oxide.Ext.RogueRust.SDK;
 using Oxide.Game.Rust.Cui;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.1.8")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.2.0")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.1.8";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 8);
+        private const string PluginVersion = "1.2.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
 
         // The panel is three documents so that only the part that changed is resent:
         // the shell is drawn once when the panel opens, the navigation on a tab change,
@@ -34,12 +34,14 @@ namespace Oxide.Plugins
         private const int TabInfo = 0;
         private const int TabCommands = 1;
         private const int TabAdmin = 2;
+        private const int TabFeatures = 3;
         private const int MaximumInfoLines = 16;
 
         private Configuration _config;
         private readonly Dictionary<ulong, ViewState> _views = new Dictionary<ulong, ViewState>();
         private readonly List<CommandEntry> _defaultCommands = new List<CommandEntry>();
         private readonly List<CommandEntry> _adminCommands = new List<CommandEntry>();
+        private readonly List<FeatureEntry> _features = new List<FeatureEntry>();
         private readonly HashSet<string> _listedCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<ulong> _tipShown = new HashSet<ulong>();
         private readonly HashSet<ulong> _tipVisible = new HashSet<ulong>();
@@ -59,6 +61,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("Information Lines (start a line with # for a heading)", Order = 20)]
             public List<string> InfoLines = DefaultInfoLines();
+
+            [JsonProperty("Server Features (shown on the Features tab)", Order = 25)]
+            public List<FeatureEntry> Features = DefaultFeatures();
 
             [JsonProperty("Commands", Order = 30)]
             public List<CommandEntry> Commands = DefaultCommands();
@@ -134,6 +139,52 @@ namespace Oxide.Plugins
             [JsonProperty("Subtitle Text")] public string SubtitleText = "0.50 0.78 0.83 1";
         }
 
+        private sealed class FeatureEntry
+        {
+            [JsonProperty("Name")]
+            public string Name = string.Empty;
+
+            [JsonProperty("Description")]
+            public string Description = string.Empty;
+
+            [JsonProperty("Plugin (optional, the entry is hidden while this plugin is not loaded)")]
+            public string Plugin = string.Empty;
+        }
+
+        private static FeatureEntry Feature(string plugin, string name, string description)
+        {
+            return new FeatureEntry { Plugin = plugin, Name = name, Description = description };
+        }
+
+        private static List<FeatureEntry> DefaultFeatures()
+        {
+            return new List<FeatureEntry>
+            {
+                Feature("", "Custom Server DLL", "Built in-house for RogueRust, tuned for performance and optimisation."),
+                Feature("RogueRustAdminMenu", "Admin Menu", "Staff tools to look after the server and help players."),
+                Feature("RogueRustBlueprintManager", "Blueprint Manager", "Lets staff unlock, remove and reset blueprints."),
+                Feature("RogueRustBuildingManager", "Building Manager", "Upgrade, downgrade, skin and wallpaper a whole base. /bm"),
+                Feature("RogueRustCraftingController", "Crafting Controller", "Server-set crafting speed, workbench levels and blocked items."),
+                Feature("RogueRustCustomPlayerMessages", "Player Messages", "Join and leave messages, and who is online. /players"),
+                Feature("RogueRustDayNightScheduler", "Day and Night", "Set lengths for daytime and night-time."),
+                Feature("RogueRustDeathNotes", "Death Notes", "On-screen kill feed you can adjust or hide. /dn"),
+                Feature("RogueRustDeployableRecycler", "Base Recycler", "Buy a recycler from a merchant and place it at home. /recycler"),
+                Feature("RogueRustEventDirector", "Event Director", "Scheduled airdrops, heli, Bradley, Chinook and cargo ship."),
+                Feature("RogueRustFuelStackOptimizer", "Fuel Stacks", "Optimised fuel stacks in fuel containers."),
+                Feature("RogueRustFurnaceSplitter", "Furnace Splitter", "Splits ore and fuel evenly and shows the time left. /fs"),
+                Feature("RogueRustGridPower", "Grid Power", "Working streetlights and power from the grid."),
+                Feature("RogueRustHackableCrateTracker", "Crate Tracker", "Announces who hacks and loots locked crates."),
+                Feature("RogueRustHeliCrash", "Heli Crash", "A crippled helicopter crashes; fight for the loot. /helicrash"),
+                Feature("RogueRustHeliLeashControl", "Heli Leash", "A damaged patrol helicopter stays near whoever is attacking it."),
+                Feature("RogueRustRandoSpawns", "Random Spawns", "Respawn at varied, safe places around the map."),
+                Feature("RogueRustRemovalTool", "Removal Tool", "Remove your own building parts and deployables. /remove"),
+                Feature("RogueRustServerInfo", "Server Info", "This panel: server details, features and commands. /info"),
+                Feature("RogueRustServerRestarter", "Scheduled Restarts", "Planned restarts with clear warnings. /serverrestart"),
+                Feature("RogueRustSkins", "Skins", "Pick skins for items, deployables and your base. /skin"),
+                Feature("RogueRustTurretLimitOverride", "Turret Limits", "Server-set limit on auto turrets placed close together.")
+            };
+        }
+
         private sealed class CommandEntry
         {
             [JsonProperty("Command")]
@@ -176,6 +227,19 @@ namespace Oxide.Plugins
             };
         }
 
+        // The information page shipped before 1.2.0. A config still holding it is moved to the new page.
+        private static List<string> OldInfoLines()
+        {
+            return new List<string>
+            {
+                "# Welcome, {player.name}", "You are playing on {server.name}.",
+                "Players online: {players.online} / {players.max}", "", "# Getting started",
+                "Open the Commands tab to see every command available to you.",
+                "Type /info at any time to open this panel again.", "", "# Rules",
+                "Edit these lines in oxide/config/RogueRustServerInfo.json."
+            };
+        }
+
         private static List<string> DefaultInfoLines()
         {
             return new List<string>
@@ -184,12 +248,17 @@ namespace Oxide.Plugins
                 "You are playing on {server.name}.",
                 "Players online: {players.online} / {players.max}",
                 "",
+                "# Powered by RogueRust",
+                "A custom-built server-side DLL, tuned for performance and optimisation,",
+                "with our own mods built on top of it. Nothing to download: just play.",
+                "",
                 "# Getting started",
+                "Open the Features tab to see what this server offers.",
                 "Open the Commands tab to see every command available to you.",
                 "Type /info at any time to open this panel again.",
                 "",
                 "# Rules",
-                "Edit these lines in oxide/config/RogueRustServerInfo.json."
+                "Play fair and respect other players."
             };
         }
 
@@ -215,6 +284,7 @@ namespace Oxide.Plugins
             const string Turrets = "RogueRustTurretLimitOverride";
             const string Crash = "RogueRustHeliCrash";
             const string Building = "RogueRustBuildingManager";
+            const string Recycler = "RogueRustDeployableRecycler";
             return new List<CommandEntry>
             {
                 // Player commands
@@ -226,6 +296,7 @@ namespace Oxide.Plugins
                 Entry(Messages, D, "Players", "players", "/players", "Lists online players."),
                 Entry(Notes, D, "Combat", "dn", "/dn [on|off|toggle|teamonly|teamoff|meters|feet|yards]", "Controls Death Notes visibility, team mode and distance units."),
                 Entry(Removal, D, "Building", "remove", "/remove [seconds|off]", "Enables or disables the removal tool.", "roguerustremovaltool.normal"),
+                Entry(Recycler, D, "Recycling", "recycler", "/recycler", "Opens the settings of the recycler you are looking at.", "roguerustdeployablerecycler.use"),
                 Entry(Building, D, "Building", "bm", "/bm", "Opens the building manager: target grade, auto grade, hammer grading, skins and wallpaper.", "roguerustbuildingmanager.use"),
                 Entry(Building, D, "Building", "up", "/up [wood|stone|metal|hqm]", "Upgrades the whole building you are looking at or standing in.", "roguerustbuildingmanager.bulk"),
                 Entry(Building, D, "Building", "down", "/down [twig|wood|stone|metal]", "Downgrades the whole building you are looking at or standing in.", "roguerustbuildingmanager.bulk"),
@@ -342,10 +413,13 @@ namespace Oxide.Plugins
             _config.GameTip.RepeatMinutes = Math.Max(0f, _config.GameTip.RepeatMinutes);
             if (_config.InfoLines == null) _config.InfoLines = DefaultInfoLines();
             if (_config.Commands == null) _config.Commands = DefaultCommands();
+            if (_config.Features == null) _config.Features = DefaultFeatures();
             _config.General.CommandsPerPage = Math.Max(4, Math.Min(_config.General.CommandsPerPage, 14));
             if (_config.Version < new VersionNumber(1, 1, 0)) UpgradeTo110();
             if (_config.Version < CurrentVersion)
             {
+                if (_config.Version < new VersionNumber(1, 2, 0) && System.Linq.Enumerable.SequenceEqual(_config.InfoLines, OldInfoLines()))
+                    _config.InfoLines = DefaultInfoLines();
                 AddNewDefaultCommands(_config.Version);
                 _config.Version = CurrentVersion;
             }
@@ -379,7 +453,8 @@ namespace Oxide.Plugins
         {
             ["default:bm"] = new VersionNumber(1, 1, 2),
             ["default:up"] = new VersionNumber(1, 1, 2),
-            ["default:down"] = new VersionNumber(1, 1, 2)
+            ["default:down"] = new VersionNumber(1, 1, 2),
+            ["default:recycler"] = new VersionNumber(1, 2, 0)
         };
 
         // Runs once per plugin update: appends only the defaults introduced after the config's version, so an
@@ -491,6 +566,19 @@ namespace Oxide.Plugins
         {
             if (_config.General.AutoAddCommands && AddRegisteredCommands()) SaveConfig();
             BuildCommandIndex();
+            BuildFeatureList();
+        }
+
+        // Features follow which plugins are loaded, like the command list.
+        private void BuildFeatureList()
+        {
+            _features.Clear();
+            foreach (FeatureEntry entry in _config.Features)
+            {
+                if (entry == null || string.IsNullOrWhiteSpace(entry.Name)) continue;
+                if (!IsPluginLoaded(entry.Plugin)) continue;
+                _features.Add(entry);
+            }
         }
 
         private static int CompareEntries(CommandEntry left, CommandEntry right)
@@ -608,7 +696,7 @@ namespace Oxide.Plugins
         [RogueCommand("info",
             Aliases = new[] { "serverinfo", "commands" },
             Description = "Opens the server information and command panel.",
-            Usage = "/info [commands|admin]",
+            Usage = "/info [features|commands|admin]",
             Category = "Server", CooldownSeconds = 0.5, AllowChat = true, AllowConsole = false)]
         private RogueCommandResult InfoCommand(RogueCommandContext context, string[] args)
         {
@@ -622,7 +710,8 @@ namespace Oxide.Plugins
             view.Tab = TabInfo;
             if (args != null && args.Length > 0)
             {
-                if (args[0].Equals("commands", StringComparison.OrdinalIgnoreCase)) view.Tab = TabCommands;
+                if (args[0].Equals("features", StringComparison.OrdinalIgnoreCase)) view.Tab = TabFeatures;
+                else if (args[0].Equals("commands", StringComparison.OrdinalIgnoreCase)) view.Tab = TabCommands;
                 else if (args[0].Equals("admin", StringComparison.OrdinalIgnoreCase)) view.Tab = TabAdmin;
             }
             else if (context.Command.TrimStart('/').Equals("commands", StringComparison.OrdinalIgnoreCase))
@@ -709,7 +798,7 @@ namespace Oxide.Plugins
             bool admin = IsAdmin(player);
             // Access is re-checked on every render, so losing admin while the panel is open drops the tab.
             if (view.Tab == TabAdmin && !admin) view.Tab = TabCommands;
-            if (view.Tab < TabInfo || view.Tab > TabAdmin) view.Tab = TabInfo;
+            if (view.Tab < TabInfo || view.Tab > TabFeatures) view.Tab = TabInfo;
 
             RogueUiDocument nav = BuildNavigation(player, view, admin);
             RogueUiDocument content = BuildContent(player, view, admin);
@@ -802,8 +891,9 @@ namespace Oxide.Plugins
             ui.Panel(UiNav, NavHost, RogueUiRect.Full, Transparent);
 
             NavigationButton(ui, player, view, 0, TabInfo, "tab.info", Message("Tab.Info", player));
-            NavigationButton(ui, player, view, 1, TabCommands, "tab.commands", Message("Tab.Commands", player));
-            if (admin) NavigationButton(ui, player, view, 2, TabAdmin, "tab.admin", Message("Tab.Admin", player));
+            NavigationButton(ui, player, view, 1, TabFeatures, "tab.features", Message("Tab.Features", player));
+            NavigationButton(ui, player, view, 2, TabCommands, "tab.commands", Message("Tab.Commands", player));
+            if (admin) NavigationButton(ui, player, view, 3, TabAdmin, "tab.admin", Message("Tab.Admin", player));
             return ui;
         }
 
@@ -825,11 +915,13 @@ namespace Oxide.Plugins
             ui.Panel(UiContent, BodyHost, RogueUiRect.Full, Transparent);
 
             string title = view.Tab == TabInfo ? Message("Tab.Info", player)
+                : view.Tab == TabFeatures ? Message("Tab.Features", player)
                 : view.Tab == TabAdmin ? Message("Tab.Admin", player) : Message("Tab.Commands", player);
             ui.Label("rrsi.heading", UiContent, Rect(0.03f, 0.90f, 0.97f, 0.98f), title, 16, _config.Theme.Text, "MiddleLeft");
             ui.Panel("rrsi.heading.rule", UiContent, Rect(0.03f, 0.893f, 0.97f, 0.896f), _config.Theme.AccentMuted);
 
             if (view.Tab == TabInfo) RenderInfo(ui, player);
+            else if (view.Tab == TabFeatures) RenderFeatures(ui, player, view);
             else RenderCommands(ui, player, view, admin);
             return ui;
         }
@@ -851,6 +943,32 @@ namespace Oxide.Plugins
                 ui.Label("rrsi.info." + i, UiContent, Rect(0.03f, y - lineHeight, 0.97f, y), text,
                     heading ? 14 : 12, heading ? theme.Accent : theme.Text, "MiddleLeft");
             }
+        }
+
+        private void RenderFeatures(RogueUiDocument ui, BasePlayer player, ViewState view)
+        {
+            ThemeSettings theme = _config.Theme;
+            int perPage = _config.General.CommandsPerPage;
+            int pageCount = Math.Max(1, (_features.Count + perPage - 1) / perPage);
+            view.Page = Math.Max(0, Math.Min(view.Page, pageCount - 1));
+
+            const float top = 0.875f;
+            const float bottom = 0.105f;
+            float rowHeight = (top - bottom) / perPage;
+            int first = view.Page * perPage;
+            int last = Math.Min(_features.Count, first + perPage);
+            for (int i = first; i < last; i++)
+            {
+                FeatureEntry entry = _features[i];
+                int slot = i - first;
+                float y = top - slot * rowHeight;
+                string row = "rrsi.feature." + slot;
+                ui.Panel(row, UiContent, Rect(0.03f, y - rowHeight + 0.008f, 0.97f, y), slot % 2 == 0 ? theme.Surface : theme.SurfaceAlt)
+                  .Label(row + ".name", row, Rect(0.015f, 0f, 0.27f, 1f), entry.Name, 12, theme.Accent, "MiddleLeft")
+                  .Label(row + ".description", row, Rect(0.28f, 0f, 0.985f, 1f), entry.Description, 10, theme.Text, "MiddleLeft");
+            }
+
+            RenderPager(ui, player, view, pageCount);
         }
 
         private void RenderCommands(RogueUiDocument ui, BasePlayer player, ViewState view, bool admin)
@@ -888,6 +1006,12 @@ namespace Oxide.Plugins
                 string.Format(CultureInfo.InvariantCulture, Message("Commands.Count", player), commands.Count),
                 10, theme.MutedText, "MiddleLeft");
 
+            RenderPager(ui, player, view, pageCount);
+        }
+
+        private void RenderPager(RogueUiDocument ui, BasePlayer player, ViewState view, int pageCount)
+        {
+            ThemeSettings theme = _config.Theme;
             if (pageCount <= 1) return;
             ui.Button("rrsi.page.prev", UiContent, Rect(0.66f, 0.022f, 0.73f, 0.083f), "‹",
                 UiActionCallback(player, "page.prev", () => ChangePage(player, -1)), theme.SurfaceAlt, 14);
@@ -927,6 +1051,7 @@ namespace Oxide.Plugins
                 {
                     ["Error.NoPermission"] = "You do not have permission to use this command.",
                     ["Tab.Info"] = "Information",
+                    ["Tab.Features"] = "Features",
                     ["Tab.Commands"] = "Commands",
                     ["Tab.Admin"] = "Admin Commands",
                     ["Commands.None"] = "No commands are available to you.",

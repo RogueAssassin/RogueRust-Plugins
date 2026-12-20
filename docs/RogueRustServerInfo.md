@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.1.8`  
+**Version:** `1.2.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -10,6 +10,8 @@
 [Plugin source](../plugins/RogueRustServerInfo.cs) · [Back to plugin catalogue](../README.md)
 
 ## Recent Changes
+
+- **1.2.0:** New **Features** tab describing each mod on the server, listing only the loaded ones. The default information page now introduces the custom RogueRust server DLL; a page you have edited is left as it is. Adds `/recycler` to the command list.
 
 - **1.1.8:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerustserverinfo.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
 - **1.1.7:** The config file is updated in place: settings already in your file keep their values, and only settings new in this release are added. A default command entry you deleted from `Commands` is no longer added back when the plugin updates; only defaults introduced after your config's version are added. With RogueRust 4.4.71 or later no `.bak` copy is made.
@@ -21,6 +23,7 @@
 ## Features
 
 - `/info` opens a panel styled to match the RogueRust administration menu, starting on an information page you write yourself.
+- A **Features** tab names each mod the server runs and says what it does.
 - A **Commands** tab lists player commands. An **Admin Commands** tab appears only for admins.
 - Commands registered through RogueRust are collected automatically and written into the config, where they can be edited, re-filed or hidden.
 - Each entry can name its plugin and is hidden while that plugin is not loaded, so the list always matches what is installed.
@@ -37,6 +40,7 @@
 | Command | Description |
 | --- | --- |
 | `/info` | Opens the panel on the information page. Alias: `/serverinfo`. |
+| `/info features` | Opens the panel on the feature list. |
 | `/commands` | Opens the panel on the command list. |
 | `/info admin` | Opens the panel on the admin list (admins only). |
 
@@ -74,6 +78,10 @@ Window, header, navigation, body, footer, surface, accent, brand, danger and tex
 ### Information Lines
 
 A list of up to 16 lines. Start a line with `#` for a heading. Placeholders: `{server.name}`, `{player.name}`, `{players.online}`, `{players.max}`.
+
+### Server Features
+
+Each entry has a **Name**, a **Description** and an optional **Plugin**; an entry with a plugin is hidden while that plugin is not loaded. Edit, reorder or delete them as you like.
 
 ### Commands
 
