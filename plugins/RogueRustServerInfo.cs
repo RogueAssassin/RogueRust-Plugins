@@ -9,14 +9,14 @@ using Oxide.Ext.RogueRust.SDK;
 using Oxide.Game.Rust.Cui;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.2.0")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.3.0")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.2.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
+        private const string PluginVersion = "1.3.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 0);
 
         // The panel is three documents so that only the part that changed is resent:
         // the shell is drawn once when the panel opens, the navigation on a tab change,
@@ -176,6 +176,7 @@ namespace Oxide.Plugins
                 Feature("RogueRustHackableCrateTracker", "Crate Tracker", "Announces who hacks and loots locked crates."),
                 Feature("RogueRustHeliCrash", "Heli Crash", "A crippled helicopter crashes; fight for the loot. /helicrash"),
                 Feature("RogueRustHeliLeashControl", "Heli Leash", "A damaged patrol helicopter stays near whoever is attacking it."),
+                Feature("RogueRustRaidBases", "Raid Bases", "Defended bases appear around the map; raid them for loot. /raidbase"),
                 Feature("RogueRustRandoSpawns", "Random Spawns", "Respawn at varied, safe places around the map."),
                 Feature("RogueRustRemovalTool", "Removal Tool", "Remove your own building parts and deployables. /remove"),
                 Feature("RogueRustServerInfo", "Server Info", "This panel: server details, features and commands. /info"),
@@ -292,6 +293,7 @@ namespace Oxide.Plugins
                 Entry(Info, D, "Server", "commands", "/commands", "Opens this panel on the command list."),
                 Entry(Restart, D, "Server", "serverrestart", "/serverrestart", "Shows the next scheduled server restart.", "roguerustserverrestarter.use"),
                 Entry(Crash, D, "Events", "helicrash", "/helicrash", "Shows the active helicopter crash site, how far it is and how long it has left."),
+                Entry("RogueRustRaidBases", D, "Events", "raidbase", "/raidbase", "Lists the raid bases that are up and where they are.", "roguerustraidbases.use"),
                 Entry(Messages, D, "Players", "online", "/online", "Shows the number of online players."),
                 Entry(Messages, D, "Players", "players", "/players", "Lists online players."),
                 Entry(Notes, D, "Combat", "dn", "/dn [on|off|toggle|teamonly|teamoff|meters|feet|yards]", "Controls Death Notes visibility, team mode and distance units."),
@@ -420,6 +422,8 @@ namespace Oxide.Plugins
             {
                 if (_config.Version < new VersionNumber(1, 2, 0) && System.Linq.Enumerable.SequenceEqual(_config.InfoLines, OldInfoLines()))
                     _config.InfoLines = DefaultInfoLines();
+                if (_config.Version < new VersionNumber(1, 3, 0) && !_config.Features.Exists(entry => entry != null && entry.Plugin == "RogueRustRaidBases"))
+                    _config.Features.Add(DefaultFeatures().Find(entry => entry.Plugin == "RogueRustRaidBases"));
                 AddNewDefaultCommands(_config.Version);
                 _config.Version = CurrentVersion;
             }
@@ -454,7 +458,8 @@ namespace Oxide.Plugins
             ["default:bm"] = new VersionNumber(1, 1, 2),
             ["default:up"] = new VersionNumber(1, 1, 2),
             ["default:down"] = new VersionNumber(1, 1, 2),
-            ["default:recycler"] = new VersionNumber(1, 2, 0)
+            ["default:recycler"] = new VersionNumber(1, 2, 0),
+            ["default:raidbase"] = new VersionNumber(1, 3, 0)
         };
 
         // Runs once per plugin update: appends only the defaults introduced after the config's version, so an

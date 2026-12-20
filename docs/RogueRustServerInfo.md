@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.2.0`  
+**Version:** `1.3.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.3.0:** Adds Raid Bases to the Features tab and `/raidbase` to the command list.
 - **1.2.0:** New **Features** tab describing each mod on the server, listing only the loaded ones. The default information page now introduces the custom RogueRust server DLL; a page you have edited is left as it is. Adds `/recycler` to the command list.
 
 - **1.1.8:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerustserverinfo.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
