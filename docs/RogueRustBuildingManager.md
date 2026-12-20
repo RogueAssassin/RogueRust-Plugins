@@ -2,7 +2,7 @@
 
 > Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.
 
-**Version:** `1.2.6`  
+**Version:** `1.2.7`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.2.7:** Raid base blocks are skipped by bulk upgrade, downgrade and skin commands.
 - **1.2.6:** A building skin chosen here or in RogueRustSkins is now used by both.
 - **1.2.5:** Requires RogueRust 4.4.83. Fixes the compile error on the 18 December Rust build, where block colours changed. Undo now restores the previous block colour.
 - **1.2.4:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: players get `roguerustbuildingmanager.use`, `roguerustbuildingmanager.skins`, `roguerustbuildingmanager.wallpaper`; the admin group gets `roguerustbuildingmanager.bulk`, `roguerustbuildingmanager.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.

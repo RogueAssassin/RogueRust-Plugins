@@ -2,7 +2,7 @@
 
 > Performance-first Skinner-style native Rust skin browser powered by RogueRust services.
 
-**Version:** `2.3.11`  
+**Version:** `2.3.12`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **2.3.12:** Lets other RogueRust plugins, such as RaidBases, put a skin on items they hand out.
 - **2.3.11:** Right-clicking with a spray can no longer leaves the spray stuck on. The can is put away before the skin browser opens and handed back when it closes, and the plugin only takes the click when you are looking at something it can skin. Building skin choices are now shared with RogueRustBuildingManager, the spray can leaves building blocks to the game, and skinning a base without BuildingManager keeps your colour.
 - **2.3.10:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: players get `roguerustskins.use`, `roguerustskins.items`, `roguerustskins.craft`, `roguerustskins.inventory`, `roguerustskins.container`; the admin group gets all 8 admin permissions. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
 - **2.3.9:** **Security fix:** the skin browser box only accepts and acts on the preview items it created itself. Previously a player could set an item's text with the game's note command, drop it in the box and receive a free item; request previews now also require `roguerustskins.admin`. **Browser:** dragging another of your items onto the box, or switching to it on your hotbar, points the browser at that item (same page for the same item type, that item's skins otherwise) instead of re-skinning the original. A real item can no longer be dropped into the box, where it would have been deleted on the next page change. After you pick a skin, the item is put back into its slot (and re-equipped if held) so the new skin shows at once. Bulk skinning (`/skininv`, containers, auto and craft skins) sends one player update per batch instead of one per item.

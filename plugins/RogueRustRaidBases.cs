@@ -4,18 +4,19 @@ using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json;
 using Oxide.Core;
+using Oxide.Core.Plugins;
 using Oxide.Ext.RogueRust;
 using Oxide.Ext.RogueRust.Plugins;
 using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.0.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.1.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private const string PluginVersion = "1.1.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -48,6 +49,8 @@ namespace Oxide.Plugins
             TerrainTopology.CLIFF | TerrainTopology.CLIFFSIDE | TerrainTopology.MONUMENT | TerrainTopology.BUILDING |
             TerrainTopology.ROAD | TerrainTopology.RAIL;
 
+        [PluginReference] private Plugin RogueRustSkins;
+
         private Configuration _config;
         private readonly List<Base> _bases = new List<Base>();
         // Every entity of every live base, so the hooks cost one lookup.
@@ -68,6 +71,7 @@ namespace Oxide.Plugins
             public float HardExpires;
             public bool Built;
             public bool Looted;
+            public StorageContainer Cupboard;
             public readonly List<BaseEntity> Spawned = new List<BaseEntity>();
             public readonly List<StorageContainer> CoreBoxes = new List<StorageContainer>();
             public readonly List<StorageContainer> Boxes = new List<StorageContainer>();
@@ -92,6 +96,7 @@ namespace Oxide.Plugins
             [JsonProperty("Chat Prefix")] public string Prefix = "<color=#F26B21>[Raid Base]</color> ";
             [JsonProperty("Announce Spawns And Removals In Chat")] public bool Announce = true;
             [JsonProperty("Show On The Map")] public bool Markers = true;
+            [JsonProperty("Chance A Gun, Tool Or Clothing Item Is Skinned (Percent)")] public float SkinChance = 75f;
         }
 
         private sealed class ScheduleSettings
@@ -133,6 +138,9 @@ namespace Oxide.Plugins
             [JsonProperty("Outer Boxes (0-4)")] public int OuterBoxes = 1;
             [JsonProperty("Items In Each Box")] public int Rolls = 5;
             [JsonProperty("Loot Amount Multiplier")] public float Amount = 1f;
+            [JsonProperty("Building Skin ID (0 = Plain)")] public ulong BuildingSkin = 0UL;
+            [JsonProperty("Building Colour (0 = Default)")] public uint BuildingColour = 0u;
+            [JsonProperty("Tool Cupboard Stock (Item To Amount)")] public Dictionary<string, int> Cupboard = new Dictionary<string, int>();
             [JsonProperty("Loot Mix (Table Name To Weight)")] public Dictionary<string, float> Mix = new Dictionary<string, float>();
             [JsonProperty("Prize Table")] public string PrizeTable = "Prize";
             [JsonProperty("Prize Chance Per Base (Percent)")] public float PrizeChance = 0f;
@@ -147,6 +155,7 @@ namespace Oxide.Plugins
             [JsonProperty("Minimum")] public int Minimum = 1;
             [JsonProperty("Maximum")] public int Maximum = 1;
             [JsonProperty("Weight")] public float Weight = 1f;
+            [JsonProperty("Skin IDs (Optional, One Is Picked)")] public List<ulong> Skins = new List<ulong>();
         }
 
         private static LootEntry L(string item, int minimum, int maximum, float weight)
@@ -154,13 +163,21 @@ namespace Oxide.Plugins
             return new LootEntry { Item = item, Minimum = minimum, Maximum = maximum, Weight = weight };
         }
 
-        private static Dictionary<string, float> Mix(float resources, float components, float electrical, float supplies, float weapons)
+        private static Dictionary<string, float> Mix(string level)
         {
             return new Dictionary<string, float>
             {
-                ["Resources"] = resources, ["Components"] = components, ["Electrical"] = electrical,
-                ["Supplies"] = supplies, ["Weapons"] = weapons
+                [level + " Guns"] = 12f, [level + " Ammo"] = 18f, [level + " Clothing"] = 14f, [level + " Resources"] = 26f,
+                [level + " Components"] = 14f, [level + " Electrical"] = 8f, [level + " Supplies"] = 8f
             };
+        }
+
+        private static Dictionary<string, int> Stock(int wood, int stones, int metal, int refined)
+        {
+            var stock = new Dictionary<string, int> { ["wood"] = wood, ["stones"] = stones };
+            if (metal > 0) stock["metal.fragments"] = metal;
+            if (refined > 0) stock["metal.refined"] = refined;
+            return stock;
         }
 
         private static List<Tier> DefaultTiers()
@@ -168,18 +185,21 @@ namespace Oxide.Plugins
             return new List<Tier>
             {
                 new Tier { Name = "Easy", Weight = 45f, Colour = "#4CAF50", Rings = 2, OuterGrade = "Wood", CoreGrade = "Stone",
-                    OuterDoor = "Wood", CoreDoor = "Metal", Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 4, Amount = 1f,
-                    Mix = Mix(45f, 25f, 20f, 10f, 0f), PrizeTable = "Prize", PrizeChance = 10f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 4f },
+                    OuterDoor = "Wood", CoreDoor = "Metal", Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 4,
+                    Mix = Mix("Lvl1"), Cupboard = Stock(1500, 1000, 200, 0),
+                    PrizeTable = "Prize", PrizeChance = 10f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 4f },
                 new Tier { Name = "Medium", Weight = 30f, Colour = "#FFC107", Rings = 2, OuterGrade = "Stone", CoreGrade = "Metal",
-                    OuterDoor = "Metal", CoreDoor = "Metal", Turrets = 1, Traps = 2, CoreBoxes = 3, OuterBoxes = 2, Rolls = 5, Amount = 1.5f,
-                    Mix = Mix(35f, 25f, 25f, 10f, 5f), PrizeTable = "Prize", PrizeChance = 25f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 8f },
+                    OuterDoor = "Metal", CoreDoor = "Metal", Turrets = 1, Traps = 2, CoreBoxes = 3, OuterBoxes = 2, Rolls = 5,
+                    Amount = 1.5f, Mix = Mix("Lvl2"), Cupboard = Stock(3000, 3000, 1000, 10),
+                    PrizeTable = "Prize", PrizeChance = 25f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 8f },
                 new Tier { Name = "Hard", Weight = 18f, Colour = "#F26B21", Rings = 3, OuterGrade = "Stone", CoreGrade = "Metal",
-                    OuterDoor = "Metal", CoreDoor = "Armoured", Turrets = 2, TurretWeapon = "smg.2", Traps = 3, CoreBoxes = 3, OuterBoxes = 3,
-                    Rolls = 6, Amount = 2f, Mix = Mix(30f, 25f, 25f, 10f, 10f), PrizeTable = "Prize Elite", PrizeChance = 40f, PrizeItems = 1,
-                    BoomTable = "Boom", BoomChance = 15f },
+                    OuterDoor = "Metal", CoreDoor = "Armoured", Turrets = 2, TurretWeapon = "smg.2", Traps = 3, CoreBoxes = 3,
+                    OuterBoxes = 3, Rolls = 6, Amount = 2f, Mix = Mix("Lvl3"), Cupboard = Stock(5000, 6000, 3000, 40),
+                    PrizeTable = "Prize Elite", PrizeChance = 40f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 15f },
                 new Tier { Name = "Expert", Weight = 7f, Colour = "#D32F2F", Rings = 3, OuterGrade = "Metal", CoreGrade = "TopTier",
                     OuterDoor = "Armoured", CoreDoor = "Armoured", Turrets = 4, TurretWeapon = "rifle.semiauto", TurretAmmo = "ammo.rifle",
-                    TurretRounds = 120, Traps = 4, CoreBoxes = 4, OuterBoxes = 4, Rolls = 7, Amount = 3f, Mix = Mix(25f, 25f, 25f, 10f, 15f),
+                    TurretRounds = 120, Traps = 4, CoreBoxes = 4, OuterBoxes = 4, Rolls = 7, Amount = 3f, Mix = Mix("Lvl4"),
+                    Cupboard = Stock(8000, 10000, 6000, 150),
                     PrizeTable = "Prize Elite", PrizeChance = 75f, PrizeItems = 2, BoomTable = "Boom Elite", BoomChance = 25f }
             };
         }
@@ -188,37 +208,150 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, List<LootEntry>>
             {
-                ["Resources"] = new List<LootEntry>
+                ["Lvl1 Guns"] = new List<LootEntry>
                 {
-                    L("wood", 500, 1000, 20f), L("stones", 400, 900, 20f), L("metal.fragments", 150, 400, 20f), L("metal.refined", 5, 15, 8f),
-                    L("cloth", 40, 100, 10f), L("leather", 30, 80, 6f), L("lowgradefuel", 30, 80, 10f), L("sulfur", 100, 300, 6f)
+                    L("bow.hunting", 1, 1, 12f), L("crossbow", 1, 1, 8f), L("pistol.eoka", 1, 1, 10f), L("pistol.nailgun", 1, 1, 8f),
+                    L("shotgun.waterpipe", 1, 1, 8f), L("pistol.revolver", 1, 1, 6f)
                 },
-                ["Components"] = new List<LootEntry>
+                ["Lvl1 Ammo"] = new List<LootEntry>
                 {
-                    L("gears", 2, 5, 12f), L("metalpipe", 2, 5, 12f), L("metalspring", 1, 3, 10f), L("metalblade", 2, 5, 10f),
-                    L("roadsigns", 2, 4, 10f), L("rope", 2, 5, 10f), L("tarp", 1, 3, 8f), L("sheetmetal", 2, 4, 8f),
-                    L("sewingkit", 2, 4, 8f), L("semibody", 1, 2, 6f), L("smgbody", 1, 1, 4f), L("riflebody", 1, 1, 2f), L("techparts", 1, 3, 4f)
+                    L("arrow.wooden", 12, 32, 12f), L("ammo.handmade.shell", 8, 20, 10f), L("ammo.nailgun.nails", 12, 32, 8f),
+                    L("ammo.pistol", 20, 60, 8f)
                 },
-                ["Electrical"] = new List<LootEntry>
+                ["Lvl1 Clothing"] = new List<LootEntry>
                 {
-                    L("electric.solarpanel.large", 1, 2, 10f), L("electric.battery.rechargable.small", 1, 2, 10f),
-                    L("electric.battery.rechargable.medium", 1, 1, 6f), L("electric.battery.rechargable.large", 1, 1, 2f),
-                    L("electrical.branch", 1, 4, 10f), L("electrical.combiner", 1, 3, 8f), L("electric.splitter", 1, 3, 8f),
-                    L("electric.switch", 1, 3, 8f), L("electric.timer", 1, 2, 6f), L("electrical.memorycell", 1, 2, 5f),
-                    L("electric.hbhfsensor", 1, 2, 6f), L("electric.laserdetector", 1, 2, 5f), L("electric.doorcontroller", 1, 2, 6f),
-                    L("electric.sirenlight", 1, 2, 4f), L("electric.teslacoil", 1, 1, 2f), L("smart.switch", 1, 2, 4f),
-                    L("cctv.camera", 1, 2, 4f), L("targeting.computer", 1, 1, 3f), L("autoturret", 1, 1, 1f)
+                    L("burlap.shirt", 1, 1, 10f), L("burlap.trousers", 1, 1, 10f), L("burlap.shoes", 1, 1, 8f), L("burlap.headwrap", 1, 1, 8f),
+                    L("burlap.gloves", 1, 1, 6f), L("wood.armor.jacket", 1, 1, 6f), L("wood.armor.pants", 1, 1, 6f), L("bucket.helmet", 1, 1, 4f)
                 },
-                ["Supplies"] = new List<LootEntry>
+                ["Lvl1 Resources"] = new List<LootEntry>
                 {
-                    L("syringe.medical", 2, 5, 20f), L("largemedkit", 1, 2, 8f), L("ammo.pistol", 20, 60, 12f),
-                    L("ammo.rifle", 20, 60, 10f), L("ammo.shotgun", 8, 20, 10f), L("supply.signal", 1, 1, 2f)
+                    L("wood", 500, 1000, 20f), L("stones", 400, 900, 20f), L("metal.fragments", 150, 400, 12f), L("cloth", 40, 100, 12f),
+                    L("leather", 30, 80, 8f), L("lowgradefuel", 30, 80, 10f)
                 },
-                ["Weapons"] = new List<LootEntry>
+                ["Lvl1 Components"] = new List<LootEntry>
                 {
-                    L("pistol.semiauto", 1, 1, 10f), L("shotgun.pump", 1, 1, 8f), L("smg.thompson", 1, 1, 6f), L("smg.2", 1, 1, 6f),
-                    L("rifle.semiauto", 1, 1, 5f), L("rifle.ak", 1, 1, 1f)
+                    L("rope", 2, 5, 10f), L("sewingkit", 2, 4, 8f), L("metalpipe", 2, 5, 8f), L("roadsigns", 2, 4, 8f), L("metalblade", 2, 5, 8f)
                 },
+                ["Lvl1 Electrical"] = new List<LootEntry>
+                {
+                    L("electric.switch", 1, 3, 10f), L("electric.splitter", 1, 3, 8f), L("electrical.branch", 1, 4, 8f),
+                    L("electric.battery.rechargable.small", 1, 2, 6f), L("electric.timer", 1, 2, 5f)
+                },
+                ["Lvl1 Supplies"] = new List<LootEntry>
+                {
+                    L("bandage", 3, 6, 12f), L("syringe.medical", 2, 5, 8f), L("apple", 2, 5, 5f), L("hatchet", 1, 1, 5f), L("pickaxe", 1, 1, 5f)
+                },
+
+                ["Lvl2 Guns"] = new List<LootEntry>
+                {
+                    L("pistol.revolver", 1, 1, 10f), L("pistol.semiauto", 1, 1, 8f), L("shotgun.double", 1, 1, 8f),
+                    L("shotgun.pump", 1, 1, 6f), L("smg.2", 1, 1, 5f), L("crossbow", 1, 1, 6f)
+                },
+                ["Lvl2 Ammo"] = new List<LootEntry>
+                {
+                    L("ammo.pistol", 20, 60, 14f), L("ammo.shotgun", 8, 20, 10f), L("ammo.handmade.shell", 8, 20, 6f),
+                    L("arrow.wooden", 12, 32, 6f), L("ammo.rifle", 20, 60, 6f)
+                },
+                ["Lvl2 Clothing"] = new List<LootEntry>
+                {
+                    L("hoodie", 1, 1, 10f), L("pants", 1, 1, 10f), L("shoes.boots", 1, 1, 8f), L("coffeecan.helmet", 1, 1, 6f),
+                    L("roadsign.jacket", 1, 1, 5f), L("roadsign.kilt", 1, 1, 5f), L("roadsign.gloves", 1, 1, 5f), L("hazmatsuit", 1, 1, 4f)
+                },
+                ["Lvl2 Resources"] = new List<LootEntry>
+                {
+                    L("wood", 500, 1000, 16f), L("stones", 400, 900, 16f), L("metal.fragments", 150, 400, 18f), L("metal.refined", 5, 15, 6f),
+                    L("cloth", 40, 100, 10f), L("lowgradefuel", 30, 80, 10f), L("sulfur", 100, 300, 8f)
+                },
+                ["Lvl2 Components"] = new List<LootEntry>
+                {
+                    L("gears", 2, 5, 10f), L("metalpipe", 2, 5, 10f), L("metalspring", 1, 3, 8f), L("roadsigns", 2, 4, 8f),
+                    L("sheetmetal", 2, 4, 8f), L("tarp", 1, 3, 8f), L("semibody", 1, 2, 5f)
+                },
+                ["Lvl2 Electrical"] = new List<LootEntry>
+                {
+                    L("electric.solarpanel.large", 1, 2, 8f), L("electric.battery.rechargable.medium", 1, 1, 6f),
+                    L("electrical.combiner", 1, 3, 8f), L("electric.doorcontroller", 1, 2, 8f), L("electric.hbhfsensor", 1, 2, 6f),
+                    L("electric.sirenlight", 1, 2, 4f)
+                },
+                ["Lvl2 Supplies"] = new List<LootEntry>
+                {
+                    L("syringe.medical", 2, 5, 14f), L("largemedkit", 1, 2, 6f), L("ladder.wooden.wall", 1, 2, 4f), L("supply.signal", 1, 1, 1f)
+                },
+
+                ["Lvl3 Guns"] = new List<LootEntry>
+                {
+                    L("smg.thompson", 1, 1, 10f), L("smg.2", 1, 1, 8f), L("smg.mp5", 1, 1, 6f), L("rifle.semiauto", 1, 1, 8f),
+                    L("shotgun.pump", 1, 1, 6f), L("pistol.python", 1, 1, 6f), L("rifle.ak", 1, 1, 2f)
+                },
+                ["Lvl3 Ammo"] = new List<LootEntry>
+                {
+                    L("ammo.pistol", 20, 60, 12f), L("ammo.rifle", 20, 60, 14f), L("ammo.shotgun.slug", 8, 20, 6f),
+                    L("ammo.pistol.hv", 20, 60, 5f), L("ammo.rifle.hv", 20, 60, 4f)
+                },
+                ["Lvl3 Clothing"] = new List<LootEntry>
+                {
+                    L("coffeecan.helmet", 1, 1, 8f), L("roadsign.jacket", 1, 1, 8f), L("roadsign.kilt", 1, 1, 8f), L("jacket", 1, 1, 6f),
+                    L("shoes.boots", 1, 1, 6f), L("tactical.gloves", 1, 1, 4f), L("metal.facemask", 1, 1, 4f), L("metal.plate.torso", 1, 1, 3f)
+                },
+                ["Lvl3 Resources"] = new List<LootEntry>
+                {
+                    L("metal.fragments", 150, 400, 18f), L("metal.refined", 5, 15, 12f), L("stones", 400, 900, 10f),
+                    L("wood", 500, 1000, 10f), L("sulfur", 100, 300, 8f), L("lowgradefuel", 30, 80, 8f), L("cloth", 40, 100, 6f)
+                },
+                ["Lvl3 Components"] = new List<LootEntry>
+                {
+                    L("gears", 2, 5, 10f), L("metalspring", 1, 3, 10f), L("semibody", 1, 2, 8f), L("smgbody", 1, 1, 8f),
+                    L("riflebody", 1, 1, 4f), L("techparts", 1, 3, 8f), L("sheetmetal", 2, 4, 8f)
+                },
+                ["Lvl3 Electrical"] = new List<LootEntry>
+                {
+                    L("electric.solarpanel.large", 1, 2, 8f), L("electric.battery.rechargable.medium", 1, 1, 8f),
+                    L("electric.laserdetector", 1, 2, 6f), L("cctv.camera", 1, 2, 6f), L("targeting.computer", 1, 1, 5f),
+                    L("smart.switch", 1, 2, 5f), L("electric.teslacoil", 1, 1, 3f)
+                },
+                ["Lvl3 Supplies"] = new List<LootEntry>
+                {
+                    L("syringe.medical", 2, 5, 14f), L("largemedkit", 1, 2, 8f), L("jackhammer", 1, 1, 4f), L("supply.signal", 1, 1, 2f)
+                },
+
+                ["Lvl4 Guns"] = new List<LootEntry>
+                {
+                    L("rifle.ak", 1, 1, 10f), L("rifle.lr300", 1, 1, 8f), L("rifle.bolt", 1, 1, 6f), L("rifle.m39", 1, 1, 6f),
+                    L("smg.mp5", 1, 1, 8f), L("shotgun.spas12", 1, 1, 6f), L("pistol.m92", 1, 1, 6f), L("rifle.l96", 1, 1, 2f),
+                    L("lmg.m249", 1, 1, 1f)
+                },
+                ["Lvl4 Ammo"] = new List<LootEntry>
+                {
+                    L("ammo.rifle", 20, 60, 16f), L("ammo.rifle.hv", 20, 60, 8f), L("ammo.rifle.incendiary", 20, 60, 5f),
+                    L("ammo.pistol.hv", 20, 60, 6f), L("ammo.shotgun.slug", 8, 20, 6f)
+                },
+                ["Lvl4 Clothing"] = new List<LootEntry>
+                {
+                    L("metal.facemask", 1, 1, 10f), L("metal.plate.torso", 1, 1, 10f), L("roadsign.kilt", 1, 1, 8f),
+                    L("tactical.gloves", 1, 1, 8f), L("hoodie", 1, 1, 6f), L("pants", 1, 1, 6f), L("shoes.boots", 1, 1, 6f),
+                    L("heavy.plate.helmet", 1, 1, 2f), L("heavy.plate.jacket", 1, 1, 2f), L("heavy.plate.pants", 1, 1, 2f)
+                },
+                ["Lvl4 Resources"] = new List<LootEntry>
+                {
+                    L("metal.refined", 5, 15, 18f), L("metal.fragments", 150, 400, 14f), L("sulfur", 100, 300, 10f),
+                    L("stones", 400, 900, 8f), L("wood", 500, 1000, 8f), L("lowgradefuel", 30, 80, 6f)
+                },
+                ["Lvl4 Components"] = new List<LootEntry>
+                {
+                    L("riflebody", 1, 1, 10f), L("smgbody", 1, 1, 8f), L("techparts", 1, 3, 12f), L("gears", 2, 5, 8f),
+                    L("metalspring", 1, 3, 8f)
+                },
+                ["Lvl4 Electrical"] = new List<LootEntry>
+                {
+                    L("autoturret", 1, 1, 5f), L("targeting.computer", 1, 1, 8f), L("cctv.camera", 1, 2, 8f),
+                    L("electric.solarpanel.large", 1, 2, 8f), L("electric.battery.rechargable.large", 1, 1, 6f),
+                    L("electric.teslacoil", 1, 1, 5f), L("electrical.memorycell", 1, 2, 4f)
+                },
+                ["Lvl4 Supplies"] = new List<LootEntry>
+                {
+                    L("largemedkit", 1, 2, 12f), L("syringe.medical", 2, 5, 14f), L("jackhammer", 1, 1, 5f), L("supply.signal", 1, 1, 3f)
+                },
+
                 ["Prize"] = new List<LootEntry>
                 {
                     L("weapon.mod.holosight", 1, 1, 10f), L("weapon.mod.muzzleboost", 1, 1, 8f), L("weapon.mod.muzzlebrake", 1, 1, 8f),
@@ -289,7 +422,15 @@ namespace Oxide.Plugins
                 tier.Rolls = Mathf.Clamp(tier.Rolls, 1, 30);
                 tier.PrizeItems = Mathf.Clamp(tier.PrizeItems, 1, 6);
                 tier.Amount = Mathf.Clamp(tier.Amount, 0.1f, 20f);
-                if (tier.Mix == null) tier.Mix = Mix(40f, 25f, 20f, 10f, 5f);
+                if (tier.Cupboard == null) tier.Cupboard = Stock(1500, 1000, 200, 0);
+                if (tier.Mix == null) tier.Mix = Mix("Lvl1");
+            }
+            if (_config.Version < new VersionNumber(1, 1, 0))
+            {
+                // 1.1.0 replaced the shared loot tables with level tables. The old file is kept beside the new one.
+                try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.0.bak", true); } catch { }
+                _config.Tiers = DefaultTiers();
+                _config.Tables = DefaultTables();
             }
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
@@ -359,7 +500,7 @@ namespace Oxide.Plugins
             {
                 Base raid = _bases[i];
                 if (!raid.Built) continue;
-                if (!raid.Looted && raid.Boxes.All(box => box == null || box.IsDestroyed || box.inventory.itemList.Count == 0))
+                if (!raid.Looted && raid.Boxes.All(IsEmpty) && IsEmpty(raid.Cupboard))
                 {
                     raid.Looted = true;
                     raid.Expires = raid.HardExpires = now + _config.Schedule.LootedMinutes * 60f;
@@ -376,6 +517,11 @@ namespace Oxide.Plugins
             ScheduleNext();
             if (_bases.Count >= schedule.Maximum || BasePlayer.activePlayerList.Count < schedule.MinimumPlayers) return;
             Spawn(PickTier(), null);
+        }
+
+        private static bool IsEmpty(StorageContainer box)
+        {
+            return box == null || box.IsDestroyed || box.inventory.itemList.Count == 0;
         }
 
         private Tier PickTier()
@@ -573,7 +719,7 @@ namespace Oxide.Plugins
             Vector3 doorward = Sides[coreSide];
             var right = new Vector3(doorward.z, 0f, -doorward.x);
             float faceDoor = Quaternion.LookRotation(doorward).eulerAngles.y;
-            steps.Add(() => Deploy(raid, CupboardPrefab, -doorward * 1.05f, faceDoor));
+            steps.Add(() => raid.Cupboard = Deploy<StorageContainer>(raid, CupboardPrefab, -doorward * 1.05f, faceDoor));
             for (int i = 0; i < tier.CoreBoxes; i++)
             {
                 float hand = i % 2 == 0 ? 1f : -1f;
@@ -646,6 +792,11 @@ namespace Oxide.Plugins
             block.SetGrade(grade);
             block.SetHealthToMax();
             block.UpdateSkin(false);
+            if (raid.Tier.BuildingSkin != 0UL || raid.Tier.BuildingColour != 0u)
+            {
+                // A skin that does not exist for this grade is ignored and the block stays plain.
+                if (Buildings.Apply(block, grade, raid.Tier.BuildingSkin, raid.Tier.BuildingColour, false)) block.SetHealthToMax();
+            }
             block.SendNetworkUpdate();
             Keep(raid, block);
         }
@@ -658,11 +809,6 @@ namespace Oxide.Plugins
             entity.Spawn();
             Keep(raid, entity);
             return entity;
-        }
-
-        private void Deploy(Base raid, string prefab, Vector3 local, float yaw)
-        {
-            Deploy<BaseEntity>(raid, prefab, local, yaw);
         }
 
         private void LockedDoor(Base raid, string prefab, Vector3 local, float yaw)
@@ -706,7 +852,7 @@ namespace Oxide.Plugins
             turret.SendNetworkUpdate();
         }
 
-        private static void Put(ItemContainer container, string shortname, int amount)
+        private static void Put(ItemContainer container, string shortname, int amount, ulong skin = 0UL)
         {
             if (container == null || amount <= 0) return;
             ItemDefinition definition = ItemManager.FindItemDefinition(shortname);
@@ -716,6 +862,7 @@ namespace Oxide.Plugins
                 int stack = Math.Min(amount, Math.Max(1, definition.stackable));
                 Item item = ItemManager.Create(definition, stack);
                 if (item == null) return;
+                if (skin != 0UL) Paint(item, skin);
                 if (!item.MoveToContainer(container)) { item.Remove(); return; }
                 amount -= stack;
             }
@@ -783,18 +930,27 @@ namespace Oxide.Plugins
         private void FillLoot(Base raid)
         {
             Tier tier = raid.Tier;
+            if (raid.Cupboard != null && !raid.Cupboard.IsDestroyed)
+                foreach (KeyValuePair<string, int> stock in tier.Cupboard)
+                    if (!_config.Blocked.Contains(stock.Key)) Put(raid.Cupboard.inventory, stock.Key, stock.Value);
+
+            // Prize and boom are one roll each for the whole base, always in the core. They go in
+            // first so that a full box can never crowd them out.
+            if (raid.CoreBoxes.Count != 0)
+            {
+                if (UnityEngine.Random.Range(0f, 100f) < tier.PrizeChance)
+                    for (int i = 0; i < tier.PrizeItems; i++) Roll(CoreBox(raid), tier.PrizeTable, 1f);
+                if (UnityEngine.Random.Range(0f, 100f) < tier.BoomChance) Roll(CoreBox(raid), tier.BoomTable, 1f);
+            }
+
+            // Every base gets at least one draw from each table in its mix; the rest follow the weights.
+            var promised = new Queue<string>(tier.Mix.Where(pair => pair.Value > 0f).Select(pair => pair.Key));
             foreach (StorageContainer box in raid.Boxes)
             {
                 if (box == null || box.IsDestroyed) continue;
-                for (int i = 0; i < tier.Rolls; i++) Roll(box.inventory, PickTable(tier), tier.Amount);
+                for (int i = 0; i < tier.Rolls; i++)
+                    Roll(box.inventory, promised.Count > 0 ? promised.Dequeue() : PickTable(tier), tier.Amount);
             }
-
-            if (raid.CoreBoxes.Count == 0) return;
-            // Prize and boom are one roll each for the whole base, always in the core. Their amounts are
-            // taken as written: the tier multiplier never turns one rocket into three.
-            if (UnityEngine.Random.Range(0f, 100f) < tier.PrizeChance)
-                for (int i = 0; i < tier.PrizeItems; i++) Roll(CoreBox(raid), tier.PrizeTable, 1f);
-            if (UnityEngine.Random.Range(0f, 100f) < tier.BoomChance) Roll(CoreBox(raid), tier.BoomTable, 1f);
         }
 
         private static ItemContainer CoreBox(Base raid)
@@ -828,11 +984,30 @@ namespace Oxide.Plugins
                 roll -= entry.Weight;
                 if (roll > 0f) continue;
                 int amount = UnityEngine.Random.Range(entry.Minimum, Math.Max(entry.Minimum, entry.Maximum) + 1);
-                // Weapons, attachments and other single items are never multiplied.
+                // Weapons, clothing and other single items are never multiplied.
                 if (entry.Maximum > 1) amount = Mathf.RoundToInt(amount * multiplier);
-                Put(container, entry.Item, Math.Max(1, amount));
+                Put(container, entry.Item, Math.Max(1, amount), SkinFor(entry));
                 return;
             }
+        }
+
+        // A skin listed on the loot entry wins; otherwise RogueRustSkins supplies one from its catalogue.
+        private ulong SkinFor(LootEntry entry)
+        {
+            ItemDefinition definition = ItemManager.FindItemDefinition(entry.Item);
+            if (definition == null || definition.stackable > 1) return 0UL;
+            if (UnityEngine.Random.Range(0f, 100f) >= _config.General.SkinChance) return 0UL;
+            if (entry.Skins != null && entry.Skins.Count > 0) return entry.Skins[UnityEngine.Random.Range(0, entry.Skins.Count)];
+            object chosen = RogueRustSkins?.Call("API_RandomSkin", definition.itemid);
+            return chosen is ulong skin ? skin : 0UL;
+        }
+
+        private static void Paint(Item item, ulong skin)
+        {
+            item.skin = skin;
+            BaseEntity held = item.GetHeldEntity();
+            if (held != null) { held.skinID = skin; held.SendNetworkUpdate(); }
+            item.MarkDirty();
         }
 
         private bool Allowed(LootEntry entry)
@@ -869,6 +1044,17 @@ namespace Oxide.Plugins
         }
 
         private object OnStructureUpgrade(BaseCombatEntity entity, BasePlayer player, BuildingGrade.Enum grade)
+        {
+            return Ours(entity) ? (object)false : null;
+        }
+
+        // Newly built blocks could otherwise be demolished or turned by whoever takes the cupboard.
+        private object OnStructureDemolish(BaseCombatEntity entity, BasePlayer player, bool immediate)
+        {
+            return Ours(entity) ? (object)false : null;
+        }
+
+        private object OnStructureRotate(BaseCombatEntity entity, BasePlayer player)
         {
             return Ours(entity) ? (object)false : null;
         }

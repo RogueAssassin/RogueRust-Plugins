@@ -17,12 +17,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustSkins", "RogueAssassin", "2.3.11")]
+    [Info("RogueRustSkins", "RogueAssassin", "2.3.12")]
     [Description("Performance-first Skinner-style native Rust skin browser powered by RogueRust services.")]
     public sealed class RogueRustSkins : RogueRustPlugin
     {
-        private const string PluginVersion = "2.3.11";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 11);
+        private const string PluginVersion = "2.3.12";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 12);
         [RoguePermission(Default = RoguePermissionLevel.Player)]
         private const string PermissionUse = "roguerustskins.use";
         [RoguePermission(Default = RoguePermissionLevel.Player)]
@@ -850,6 +850,18 @@ namespace Oxide.Plugins
             foreach (SkinBucket bucket in _skinsByItem.Values)
                 foreach (SkinEntry skin in bucket.Skins)
                     _cacheFingerprints[FingerprintKey(bucket.ItemId, skin.SkinId)] = Fingerprint(bucket, skin);
+        }
+
+        // Other RogueRust plugins ask for a skin to put on an item they hand out. Redirected (DLC) variants
+        // are left out because they are different items.
+        private object API_RandomSkin(int itemId)
+        {
+            SkinBucket bucket;
+            if (!_skinsByItem.TryGetValue(itemId, out bucket)) return null;
+            List<ulong> pool = bucket.Skins
+                .Where(x => x.SkinId != 0 && x.RedirectItemId == 0 && !IsBlacklisted(itemId, x.SkinId))
+                .Select(x => x.SkinId).ToList();
+            return pool.Count == 0 ? null : (object)pool[UnityEngine.Random.Range(0, pool.Count)];
         }
 
         private bool IsBlacklisted(int itemId, ulong skinId)

@@ -11,7 +11,7 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.6")]
+    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.7")]
     [Description("Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.")]
     public sealed class RogueRustBuildingManager : RogueRustPlugin
     {
@@ -22,8 +22,8 @@ namespace Oxide.Plugins
         [RoguePermission] private const string NoCostPermission = "roguerustbuildingmanager.nocost";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustbuildingmanager.admin";
 
-        private const string PluginVersion = "1.2.6";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 6);
+        private const string PluginVersion = "1.2.7";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 7);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         private const string DataKey = "RogueRustBuildingManager/players";
@@ -379,6 +379,8 @@ namespace Oxide.Plugins
 
             blocks = new List<BuildingBlock>();
             Buildings.CollectBlocks(building, blocks, _config.General.MaximumBlocks);
+            // Raid bases are not the player's to upgrade or reskin, even once their cupboard is taken.
+            blocks.RemoveAll(block => Interface.CallHook("IsRaidBaseEntity", block) != null);
             if (blocks.Count == 0)
             {
                 Reply(player, "Error.NoBuilding");

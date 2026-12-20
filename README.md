@@ -16,7 +16,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 |---|---:|---|---|
 | **[RogueRustAdminMenu](docs/RogueRustAdminMenu.md)** | `2.5.16` | RogueRust administration workspace with F1-style RogueUI and shared administration services. | [Source](plugins/RogueRustAdminMenu.cs) |
 | **[RogueRustBlueprintManager](docs/RogueRustBlueprintManager.md)** | `2.1.9` | Blueprint management with legacy permission/config compatibility. | [Source](plugins/RogueRustBlueprintManager.cs) |
-| **[RogueRustBuildingManager](docs/RogueRustBuildingManager.md)** | `1.2.6` | Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them. | [Source](plugins/RogueRustBuildingManager.cs) |
+| **[RogueRustBuildingManager](docs/RogueRustBuildingManager.md)** | `1.2.7` | Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them. | [Source](plugins/RogueRustBuildingManager.cs) |
 | **[RogueRustCraftingController](docs/RogueRustCraftingController.md)** | `2.1.8` | Crafting control with RogueRust integration. | [Source](plugins/RogueRustCraftingController.cs) |
 | **[RogueRustCustomPlayerMessages](docs/RogueRustCustomPlayerMessages.md)** | `3.1.9` | Custom connect/disconnect messages and player-list commands. | [Source](plugins/RogueRustCustomPlayerMessages.cs) |
 | **[RogueRustDayNightScheduler](docs/RogueRustDayNightScheduler.md)** | `3.1.8` | Day/night duration scheduling and protected time controls. | [Source](plugins/RogueRustDayNightScheduler.cs) |
@@ -29,12 +29,12 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustHackableCrateTracker](docs/RogueRustHackableCrateTracker.md)** | `2.2.5` | Reports who starts hacking a locked crate, who loots it, and crates left unopened after they unlock. | [Source](plugins/RogueRustHackableCrateTracker.cs) |
 | **[RogueRustHeliCrash](docs/RogueRustHeliCrash.md)** | `1.0.9` | A malfunctioning patrol helicopter flies in and crashes; the site is marked, guarded and reported until looted. | [Source](plugins/RogueRustHeliCrash.cs) |
 | **[RogueRustHeliLeashControl](docs/RogueRustHeliLeashControl.md)** | `2.1.8` | Keeps damaged Patrol Helicopters near the last valid attacker. | [Source](plugins/RogueRustHeliLeashControl.cs) |
-| **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.0.0` | Tiered raid bases with locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
+| **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.1.0` | Tiered raid bases with locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
 | **[RogueRustRandoSpawns](docs/RogueRustRandoSpawns.md)** | `2.1.9` | Random respawns with biome weighting and topology/zone protection. | [Source](plugins/RogueRustRandoSpawns.cs) |
 | **[RogueRustRemovalTool](docs/RogueRustRemovalTool.md)** | `2.0.8` | RogueRust-native building and deployable removal tool. | [Source](plugins/RogueRustRemovalTool.cs) |
 | **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.3.0` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
 | **[RogueRustServerRestarter](docs/RogueRustServerRestarter.md)** | `2.1.8` | Safe scheduled restarts with chat/game-tip/GUI warnings. | [Source](plugins/RogueRustServerRestarter.cs) |
-| **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.11` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
+| **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.12` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
 | **[RogueRustTurretLimitOverride](docs/RogueRustTurretLimitOverride.md)** | `2.1.10` | Configures Rust turret interference ConVars. | [Source](plugins/RogueRustTurretLimitOverride.cs) |
 
 ## Documentation
