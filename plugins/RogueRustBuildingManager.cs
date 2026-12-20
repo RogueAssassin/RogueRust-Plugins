@@ -11,7 +11,7 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.5")]
+    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.6")]
     [Description("Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.")]
     public sealed class RogueRustBuildingManager : RogueRustPlugin
     {
@@ -22,8 +22,8 @@ namespace Oxide.Plugins
         [RoguePermission] private const string NoCostPermission = "roguerustbuildingmanager.nocost";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustbuildingmanager.admin";
 
-        private const string PluginVersion = "1.2.5";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 5);
+        private const string PluginVersion = "1.2.6";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 6);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         private const string DataKey = "RogueRustBuildingManager/players";
@@ -1261,7 +1261,7 @@ namespace Oxide.Plugins
                     RogueBuildingSkinEntry option = options[i];
                     float x = 0.16f + i * width;
                     ui.Button("rrbm.skins." + grade + "." + i, UiSkins, Rect(x, top - 0.18f, x + width - 0.008f, top - 0.02f), option.Name,
-                        UiActionCallback(player, "skin." + grade + "." + i, () => MenuAction(player, () => { preferences.Skins[row] = option.SkinId; SavePreferences(); })),
+                        UiActionCallback(player, "skin." + grade + "." + i, () => MenuAction(player, () => { preferences.Skins[row] = option.SkinId; SavePreferences(); plugins.Find("RogueRustSkins")?.Call("RememberBuildingSkin", player, row, option.SkinId); })),
                         current == option.SkinId ? ColourActive : ColourButton, 10);
                 }
                 top -= 0.20f;
@@ -1433,6 +1433,14 @@ namespace Oxide.Plugins
         private void OpenBuildingManager(BasePlayer player)
         {
             if (player != null && _ready && Allowed(player, UsePermission)) OpenMenu(player);
+        }
+
+        // Keeps the choice made in another plugin's menu, so hammer and manual upgrades use it straight away.
+        private void SetBuildingSkin(BasePlayer player, int grade, ulong skin)
+        {
+            if (player == null || !_ready || !RogueBuildingGrades.IsValid(grade)) return;
+            Preferences(player).Skins[grade] = skin;
+            SavePreferences();
         }
 
         // skins: grade number to skin id, as chosen in another plugin's menu. Null keeps the choices made here.

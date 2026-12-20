@@ -17,12 +17,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustSkins", "RogueAssassin", "2.3.10")]
+    [Info("RogueRustSkins", "RogueAssassin", "2.3.11")]
     [Description("Performance-first Skinner-style native Rust skin browser powered by RogueRust services.")]
     public sealed class RogueRustSkins : RogueRustPlugin
     {
-        private const string PluginVersion = "2.3.10";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 10);
+        private const string PluginVersion = "2.3.11";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 11);
         [RoguePermission(Default = RoguePermissionLevel.Player)]
         private const string PermissionUse = "roguerustskins.use";
         [RoguePermission(Default = RoguePermissionLevel.Player)]
@@ -1070,6 +1070,7 @@ namespace Oxide.Plugins
                     {
                         GetPlayerData(player).BuildingSkins[grade] = skinId;
                         MarkPlayerDataDirty();
+                        plugins.Find("RogueRustBuildingManager")?.Call("SetBuildingSkin", player, grade, skinId);
                     }
                 }
                 ShowBuildingMenu(player);
@@ -1119,7 +1120,8 @@ namespace Oxide.Plugins
             RaycastHit hit;
             if (!Physics.Raycast(player.eyes.HeadRay(), out hit, _config.Automation.SprayCanRange)) return false;
             entity = hit.GetEntity() as BaseCombatEntity;
-            if (entity == null || entity.IsDestroyed) return false;
+            // Building blocks are left to the game's own reskin and to RogueRustBuildingManager.
+            if (entity == null || entity.IsDestroyed || entity is BuildingBlock) return false;
             def = GetEntityItemDefinition(entity);
             return def != null;
         }
@@ -2714,6 +2716,14 @@ namespace Oxide.Plugins
             return privilege != null ? privilege.GetBuilding() : null;
         }
 
+        // Called by RogueRustBuildingManager when a building skin is chosen there, so both menus agree.
+        private void RememberBuildingSkin(BasePlayer player, int grade, ulong skin)
+        {
+            if (player == null) return;
+            GetPlayerData(player).BuildingSkins[grade] = skin;
+            MarkPlayerDataDirty();
+        }
+
         private void ApplyBuildingStructures(BasePlayer player)
         {
             // RogueRustBuildingManager owns structure skinning when it is installed: it checks skin
@@ -2746,8 +2756,7 @@ namespace Oxide.Plugins
                     IReadOnlyList<RogueBuildingSkinEntry> available = _rogue.Skins.GetBuildingSkins((int)block.grade);
                     if (!available.Any(x => x.SkinId == skinId)) return true;
                     if (block.skinID == skinId) return true;
-                    block.skinID = skinId;
-                    block.ChangeGradeAndSkin(block.grade, skinId, true, true);
+                    block.ChangeGradeAndSkin(block.grade, skinId, true, true, player);
                     block.SendNetworkUpdateImmediate();
                     changed++;
                     return true;
@@ -2887,6 +2896,8 @@ namespace Oxide.Plugins
         }
 
         private readonly Dictionary<ulong, float> _sprayInputTimes = new Dictionary<ulong, float>();
+        // The spray can put away while its skin browser is open, to hand back when the browser closes.
+        private readonly Dictionary<ulong, ItemId> _holsteredCans = new Dictionary<ulong, ItemId>();
 
         private void OnPlayerInput(BasePlayer player, InputState input)
         {
@@ -2897,7 +2908,23 @@ namespace Oxide.Plugins
             if (_sprayInputTimes.TryGetValue(player.userID, out last) && now - last < _config.Automation.SprayCanCooldownSeconds) return;
             _sprayInputTimes[player.userID] = now;
             if (!permission.UserHasPermission(player.UserIDString, PermissionItems)) return;
-            CommandSkinItem(player, "spraycan", new[] { "browse" });
+            // Only take over the click when there is something to skin, so the can otherwise behaves as the game intends.
+            BaseCombatEntity target;
+            ItemDefinition targetDef;
+            if (!_browsers.ContainsKey(player.userID) && !TryGetLookTarget(player, out target, out targetDef)) return;
+            NextTick(() =>
+            {
+                if (player == null || !player.IsConnected) return;
+                // Put the can away first: the browser takes the mouse, so the game never sees the button
+                // released and the spray stays on. Holstering ends any spray in progress.
+                Item can = player.GetActiveItem();
+                player.UpdateActiveItem(default(ItemId));
+                CommandSkinItem(player, "spraycan", new[] { "browse" });
+                if (can == null) return;
+                _holsteredCans[player.userID] = can.uid;
+                // Nothing opened (no skins, or no building privilege): hand the can straight back.
+                if (!_browsers.ContainsKey(player.userID)) ReturnSprayCan(player);
+            });
         }
 
         private void OnPlayerLootEnd(PlayerLoot loot)
@@ -2929,6 +2956,7 @@ namespace Oxide.Plugins
             if (player == null) return;
             _sprayHeld.Remove(player.userID);
             _sprayInputTimes.Remove(player.userID);
+            _holsteredCans.Remove(player.userID);
             UpdateSprayInputSubscription();
             UpdateAutoSkinSubscription(player.userID);
             CloseBrowser(player.userID, false);
@@ -2949,6 +2977,18 @@ namespace Oxide.Plugins
             }
             if (clearLoot && state.Player?.inventory != null) state.Player.inventory.loot.Clear();
             if (state.Container != null) { ClearPreviewItems(state.Container); state.Container.Kill(); state.Container = null; }
+            ReturnSprayCan(state.Player);
+        }
+
+        private void ReturnSprayCan(BasePlayer player)
+        {
+            ItemId canId;
+            if (player == null || !_holsteredCans.TryGetValue(player.userID, out canId)) return;
+            _holsteredCans.Remove(player.userID);
+            // Only if the player is still up, empty handed and still has the can on their belt.
+            if (!player.IsConnected || player.IsDead() || player.IsSleeping() || player.GetActiveItem() != null) return;
+            Item can = player.inventory?.containerBelt?.FindItemByUID(canId);
+            if (can != null) player.UpdateActiveItem(can.uid);
         }
 
         private static void ClearPreviewItems(ItemContainer container)
