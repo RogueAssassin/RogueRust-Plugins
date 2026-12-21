@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.0.0`  
+**Version:** `1.1.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.1.0:** Auto close is now off until an admin turns it on (`Auto Close` > `Enabled`), and a new `Force Auto Close For Every Player` option closes every owned door whatever the player chose. Existing configs keep their current setting.
 - **1.0.0:** First release.
 
 ## Features
@@ -57,7 +58,8 @@
 
 | Option | Default | Notes |
 |---|---|---|
-| `Enabled` | `true` | |
+| `Enabled` | `false` | Turn on to offer auto close |
+| `Force Auto Close For Every Player` | `false` | Closes every owned door, ignoring player choices. Players can still pick the delay |
 | `Auto Close Is On For New Players` | `false` | |
 | `Default Close Delay Seconds` | `10` | Kept between the minimum and maximum |
 | `Minimum Close Delay Seconds` | `3` | |

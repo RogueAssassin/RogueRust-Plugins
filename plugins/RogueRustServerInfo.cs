@@ -595,12 +595,14 @@ namespace Oxide.Plugins
                 if (!IsPluginLoaded(entry.Plugin)) continue;
                 _features.Add(entry);
             }
+            _features.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase));
         }
 
         private static int CompareEntries(CommandEntry left, CommandEntry right)
         {
-            int category = string.Compare(left.Category, right.Category, StringComparison.OrdinalIgnoreCase);
-            return category != 0 ? category : string.Compare(left.Command, right.Command, StringComparison.OrdinalIgnoreCase);
+            // One list from A to Z by command. The category is still shown beside each row.
+            int order = string.Compare(left.Command, right.Command, StringComparison.OrdinalIgnoreCase);
+            return order != 0 ? order : string.Compare(left.Category, right.Category, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string NormalizeCommand(string command)

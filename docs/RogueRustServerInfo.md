@@ -11,7 +11,7 @@
 
 ## Recent Changes
 
-- **1.4.0:** Adds Locker to the Features tab, and `/locker`, `/autolock`, `/autoclose` and `/teamaccess` to the command list.
+- **1.4.0:** Adds Locker to the Features tab, and `/locker`, `/autolock`, `/autoclose` and `/teamaccess` to the command list. The Features tab and both command lists are now sorted A to Z (commands by name, features by title).
 - **1.3.0:** Adds Raid Bases to the Features tab and `/raidbase` to the command list.
 - **1.2.0:** New **Features** tab describing each mod on the server, listing only the loaded ones. The default information page now introduces the custom RogueRust server DLL; a page you have edited is left as it is. Adds `/recycler` to the command list.
 
@@ -94,7 +94,7 @@ Each entry has:
 | Command | Name without the slash. |
 | Description | Shown beside the command. |
 | Usage | Shown under the description. |
-| Category | Shown on the right; the list is sorted by category. |
+| Category | Shown on the right; the list itself is sorted A to Z by command. |
 | Audience (Default or Admin) | Which tab the entry appears on. |
 | Required Permission (optional) | A player without it does not see the entry. |
 | Plugin (optional) | The entry is hidden while this plugin is not loaded. |

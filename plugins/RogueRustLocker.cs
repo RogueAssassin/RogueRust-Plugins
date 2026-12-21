@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.0.0")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.1.0")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private const string PluginVersion = "1.1.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -74,7 +74,8 @@ namespace Oxide.Plugins
 
         private sealed class AutoCloseConfig
         {
-            [JsonProperty("Enabled", Order = 10)] public bool Enabled = true;
+            [JsonProperty("Enabled", Order = 10)] public bool Enabled = false;
+            [JsonProperty("Force Auto Close For Every Player", Order = 15)] public bool Force = false;
             [JsonProperty("Auto Close Is On For New Players", Order = 20)] public bool DefaultOn = false;
             [JsonProperty("Default Close Delay Seconds", Order = 30)] public float DefaultSeconds = 10f;
             [JsonProperty("Minimum Close Delay Seconds", Order = 40)] public float MinimumSeconds = 3f;
@@ -335,7 +336,7 @@ namespace Oxide.Plugins
             if (!_ready || !_config.AutoClose.Enabled || door == null || door.OwnerID == 0UL) return;
 
             PlayerSettings settings = Read(door.OwnerID);
-            if (!settings.AutoClose || !HasUse(door.OwnerID)) return;
+            if (!_config.AutoClose.Force && (!settings.AutoClose || !HasUse(door.OwnerID))) return;
             Locks.ScheduleClose(door, CloseSecondsFor(settings));
         }
 
@@ -577,7 +578,8 @@ namespace Oxide.Plugins
             bool closeOn = _config.AutoClose.Enabled;
             bool shareOn = _config.Sharing.Locks || _config.Sharing.Cupboards;
 
-            int rows = (lockOn ? 2 : 0) + (closeOn ? 2 : 0) + (_config.Sharing.Locks ? 1 : 0) + (_config.Sharing.Cupboards ? 1 : 0);
+            bool forced = _config.AutoClose.Force;
+            int rows = (lockOn ? 2 : 0) + (closeOn ? (forced ? 1 : 2) : 0) + (_config.Sharing.Locks ? 1 : 0) + (_config.Sharing.Cupboards ? 1 : 0);
             const float rowHeight = 40f;
             const float width = 420f;
             float height = 52f + rows * rowHeight + 34f;
@@ -605,8 +607,8 @@ namespace Oxide.Plugins
 
             if (closeOn)
             {
-                Toggle(ui, player, "close", y, Message("Menu.AutoClose", player), settings.AutoClose, () => { Edit(player.userID).AutoClose = !Read(player.userID).AutoClose; });
-                y += rowHeight;
+                if (!forced) Toggle(ui, player, "close", y, Message("Menu.AutoClose", player), settings.AutoClose, () => { Edit(player.userID).AutoClose = !Read(player.userID).AutoClose; });
+                if (!forced) y += rowHeight;
                 Row(ui, "delay", y, Message("Menu.Delay", player));
                 float seconds = CloseSecondsFor(settings);
                 float[] steps = { -5f, -1f, 1f, 5f };
@@ -751,7 +753,7 @@ namespace Oxide.Plugins
                 settings.CloseSeconds = Mathf.Clamp(seconds, _config.AutoClose.MinimumSeconds, _config.AutoClose.MaximumSeconds);
                 settings.AutoClose = true;
             }
-            else if (TryChoice(choice, settings.AutoClose, out on)) settings.AutoClose = on;
+            else if (!_config.AutoClose.Force && TryChoice(choice, settings.AutoClose, out on)) settings.AutoClose = on;
             else return RogueCommandResult.Fail(Message("Usage.Close", player));
 
             Save();
