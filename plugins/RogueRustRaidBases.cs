@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.2.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.2.1")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.2.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
+        private const string PluginVersion = "1.2.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -543,7 +543,20 @@ namespace Oxide.Plugins
         private void Init()
         {
             cmd.AddConsoleCommand("rrraid.spawn", this, nameof(SpawnConsoleCommand));
+            // Damage is the busiest hook on the server. Listen only while a raid base is standing.
+            Unsubscribe(nameof(OnEntityTakeDamage));
             LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
+        }
+
+        private bool _damageHooked;
+
+        private void UpdateDamageHook()
+        {
+            bool wanted = _entities.Count != 0;
+            if (wanted == _damageHooked) return;
+            _damageHooked = wanted;
+            if (wanted) Subscribe(nameof(OnEntityTakeDamage));
+            else Unsubscribe(nameof(OnEntityTakeDamage));
         }
 
         private void OnServerInitialized()
@@ -876,6 +889,7 @@ namespace Oxide.Plugins
         {
             raid.Spawned.Add(entity);
             if (entity.net != null) _entities[entity.net.ID.Value] = raid;
+            UpdateDamageHook();
         }
 
         private void Block(Base raid, string prefab, Vector3 local, float yaw, BuildingGrade.Enum grade)
@@ -1004,6 +1018,7 @@ namespace Oxide.Plugins
                 entity.Kill();
             }
             foreach (ulong id in _entities.Where(pair => pair.Value == raid).Select(pair => pair.Key).ToArray()) _entities.Remove(id);
+            UpdateDamageHook();
             if (announce && !_unloading) Announce("Announce.Removed", raid.Tier.Name, GridReference(raid.Position));
         }
 
