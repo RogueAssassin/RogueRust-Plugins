@@ -29,7 +29,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustHackableCrateTracker](docs/RogueRustHackableCrateTracker.md)** | `2.3.0` | Reports who starts hacking a locked crate, who loots it, and crates left unopened after they unlock. | [Source](plugins/RogueRustHackableCrateTracker.cs) |
 | **[RogueRustHeliCrash](docs/RogueRustHeliCrash.md)** | `1.0.9` | A malfunctioning patrol helicopter flies in and crashes; the site is marked, guarded and reported until looted. | [Source](plugins/RogueRustHeliCrash.cs) |
 | **[RogueRustHeliLeashControl](docs/RogueRustHeliLeashControl.md)** | `2.1.8` | Keeps damaged Patrol Helicopters near the last valid attacker. | [Source](plugins/RogueRustHeliLeashControl.cs) |
-| **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.1.0` | Tiered raid bases with locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
+| **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.2.0` | Tiered raid bases with locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
 | **[RogueRustRandoSpawns](docs/RogueRustRandoSpawns.md)** | `2.1.9` | Random respawns with biome weighting and topology/zone protection. | [Source](plugins/RogueRustRandoSpawns.cs) |
 | **[RogueRustRemovalTool](docs/RogueRustRemovalTool.md)** | `2.0.8` | RogueRust-native building and deployable removal tool. | [Source](plugins/RogueRustRemovalTool.cs) |
 | **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.4.0` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |

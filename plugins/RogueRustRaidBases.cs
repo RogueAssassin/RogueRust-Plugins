@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.1.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.2.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.1.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
+        private const string PluginVersion = "1.2.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -87,7 +87,7 @@ namespace Oxide.Plugins
             [JsonProperty("Tiers", Order = 40)] public List<Tier> Tiers = DefaultTiers();
             [JsonProperty("Loot Tables", Order = 50)] public Dictionary<string, List<LootEntry>> Tables = DefaultTables();
             [JsonProperty("Items Never Placed In Loot", Order = 60)]
-            public List<string> Blocked = new List<string> { "samsite", "ammo.rocket.sam", "ammo.rocket.mlrs", "scrap" };
+            public List<string> Blocked = new List<string> { "samsite", "ammo.rocket.sam", "ammo.rocket.mlrs" };
             [JsonProperty("Version (DO NOT CHANGE)", Order = int.MaxValue)] public VersionNumber Version = CurrentVersion;
         }
 
@@ -163,12 +163,14 @@ namespace Oxide.Plugins
             return new LootEntry { Item = item, Minimum = minimum, Maximum = maximum, Weight = weight };
         }
 
-        private static Dictionary<string, float> Mix(string level)
+        // Every level draws from the same eleven kinds of loot. Higher levels lean towards explosives and attachments.
+        private static Dictionary<string, float> Mix(string level, float explosives, float attachments)
         {
             return new Dictionary<string, float>
             {
-                [level + " Guns"] = 12f, [level + " Ammo"] = 18f, [level + " Clothing"] = 14f, [level + " Resources"] = 26f,
-                [level + " Components"] = 14f, [level + " Electrical"] = 8f, [level + " Supplies"] = 8f
+                [level + " Guns"] = 10f, [level + " Ammo"] = 14f, [level + " Armor"] = 9f, [level + " Clothing"] = 7f,
+                [level + " Resources"] = 20f, [level + " Components"] = 10f, [level + " Electrical"] = 6f, [level + " Supplies"] = 6f,
+                [level + " Explosives"] = explosives, [level + " Attachments"] = attachments, [level + " Scrap"] = 6f
             };
         }
 
@@ -185,20 +187,20 @@ namespace Oxide.Plugins
             return new List<Tier>
             {
                 new Tier { Name = "Easy", Weight = 45f, Colour = "#4CAF50", Rings = 2, OuterGrade = "Wood", CoreGrade = "Stone",
-                    OuterDoor = "Wood", CoreDoor = "Metal", Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 4,
-                    Mix = Mix("Lvl1"), Cupboard = Stock(1500, 1000, 200, 0),
+                    OuterDoor = "Wood", CoreDoor = "Metal", Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 5,
+                    Mix = Mix("Lvl1", 4f, 4f), Cupboard = Stock(1500, 1000, 200, 0),
                     PrizeTable = "Prize", PrizeChance = 10f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 4f },
                 new Tier { Name = "Medium", Weight = 30f, Colour = "#FFC107", Rings = 2, OuterGrade = "Stone", CoreGrade = "Metal",
                     OuterDoor = "Metal", CoreDoor = "Metal", Turrets = 1, Traps = 2, CoreBoxes = 3, OuterBoxes = 2, Rolls = 5,
-                    Amount = 1.5f, Mix = Mix("Lvl2"), Cupboard = Stock(3000, 3000, 1000, 10),
+                    Amount = 1.5f, Mix = Mix("Lvl2", 6f, 5f), Cupboard = Stock(3000, 3000, 1000, 10),
                     PrizeTable = "Prize", PrizeChance = 25f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 8f },
                 new Tier { Name = "Hard", Weight = 18f, Colour = "#F26B21", Rings = 3, OuterGrade = "Stone", CoreGrade = "Metal",
                     OuterDoor = "Metal", CoreDoor = "Armoured", Turrets = 2, TurretWeapon = "smg.2", Traps = 3, CoreBoxes = 3,
-                    OuterBoxes = 3, Rolls = 6, Amount = 2f, Mix = Mix("Lvl3"), Cupboard = Stock(5000, 6000, 3000, 40),
+                    OuterBoxes = 3, Rolls = 6, Amount = 2f, Mix = Mix("Lvl3", 8f, 6f), Cupboard = Stock(5000, 6000, 3000, 40),
                     PrizeTable = "Prize Elite", PrizeChance = 40f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 15f },
                 new Tier { Name = "Expert", Weight = 7f, Colour = "#D32F2F", Rings = 3, OuterGrade = "Metal", CoreGrade = "TopTier",
                     OuterDoor = "Armoured", CoreDoor = "Armoured", Turrets = 4, TurretWeapon = "rifle.semiauto", TurretAmmo = "ammo.rifle",
-                    TurretRounds = 120, Traps = 4, CoreBoxes = 4, OuterBoxes = 4, Rolls = 7, Amount = 3f, Mix = Mix("Lvl4"),
+                    TurretRounds = 120, Traps = 4, CoreBoxes = 4, OuterBoxes = 4, Rolls = 7, Amount = 3f, Mix = Mix("Lvl4", 10f, 8f),
                     Cupboard = Stock(8000, 10000, 6000, 150),
                     PrizeTable = "Prize Elite", PrizeChance = 75f, PrizeItems = 2, BoomTable = "Boom Elite", BoomChance = 25f }
             };
@@ -218,10 +220,16 @@ namespace Oxide.Plugins
                     L("arrow.wooden", 12, 32, 12f), L("ammo.handmade.shell", 8, 20, 10f), L("ammo.nailgun.nails", 12, 32, 8f),
                     L("ammo.pistol", 20, 60, 8f)
                 },
+                ["Lvl1 Armor"] = new List<LootEntry>
+                {
+                    L("wood.armor.jacket", 1, 1, 10f), L("wood.armor.pants", 1, 1, 10f), L("wood.armor.helmet", 1, 1, 8f),
+                    L("bucket.helmet", 1, 1, 8f), L("attire.hide.vest", 1, 1, 6f), L("attire.hide.pants", 1, 1, 6f),
+                    L("attire.hide.boots", 1, 1, 6f)
+                },
                 ["Lvl1 Clothing"] = new List<LootEntry>
                 {
                     L("burlap.shirt", 1, 1, 10f), L("burlap.trousers", 1, 1, 10f), L("burlap.shoes", 1, 1, 8f), L("burlap.headwrap", 1, 1, 8f),
-                    L("burlap.gloves", 1, 1, 6f), L("wood.armor.jacket", 1, 1, 6f), L("wood.armor.pants", 1, 1, 6f), L("bucket.helmet", 1, 1, 4f)
+                    L("burlap.gloves", 1, 1, 6f), L("tshirt", 1, 1, 6f), L("hat.beenie", 1, 1, 4f)
                 },
                 ["Lvl1 Resources"] = new List<LootEntry>
                 {
@@ -241,6 +249,20 @@ namespace Oxide.Plugins
                 {
                     L("bandage", 3, 6, 12f), L("syringe.medical", 2, 5, 8f), L("apple", 2, 5, 5f), L("hatchet", 1, 1, 5f), L("pickaxe", 1, 1, 5f)
                 },
+                ["Lvl1 Explosives"] = new List<LootEntry>
+                {
+                    L("charcoal", 50, 150, 14f), L("gunpowder", 20, 60, 12f), L("sulfur", 20, 60, 10f), L("lowgradefuel", 20, 50, 6f),
+                    L("grenade.beancan", 1, 1, 5f)
+                },
+                ["Lvl1 Attachments"] = new List<LootEntry>
+                {
+                    L("weapon.mod.flashlight", 1, 1, 10f), L("weapon.mod.simplesight", 1, 1, 10f), L("weapon.mod.lasersight", 1, 1, 6f),
+                    L("weapon.mod.muzzlebrake", 1, 1, 4f)
+                },
+                ["Lvl1 Scrap"] = new List<LootEntry>
+                {
+                    L("scrap", 10, 30, 20f), L("techparts", 1, 2, 6f)
+                },
 
                 ["Lvl2 Guns"] = new List<LootEntry>
                 {
@@ -252,10 +274,16 @@ namespace Oxide.Plugins
                     L("ammo.pistol", 20, 60, 14f), L("ammo.shotgun", 8, 20, 10f), L("ammo.handmade.shell", 8, 20, 6f),
                     L("arrow.wooden", 12, 32, 6f), L("ammo.rifle", 20, 60, 6f)
                 },
+                ["Lvl2 Armor"] = new List<LootEntry>
+                {
+                    L("coffeecan.helmet", 1, 1, 10f), L("roadsign.jacket", 1, 1, 10f), L("roadsign.kilt", 1, 1, 10f),
+                    L("roadsign.gloves", 1, 1, 8f), L("wood.armor.jacket", 1, 1, 4f), L("bone.armor.suit", 1, 1, 3f),
+                    L("hazmatsuit", 1, 1, 4f)
+                },
                 ["Lvl2 Clothing"] = new List<LootEntry>
                 {
-                    L("hoodie", 1, 1, 10f), L("pants", 1, 1, 10f), L("shoes.boots", 1, 1, 8f), L("coffeecan.helmet", 1, 1, 6f),
-                    L("roadsign.jacket", 1, 1, 5f), L("roadsign.kilt", 1, 1, 5f), L("roadsign.gloves", 1, 1, 5f), L("hazmatsuit", 1, 1, 4f)
+                    L("hoodie", 1, 1, 10f), L("pants", 1, 1, 10f), L("shoes.boots", 1, 1, 8f), L("tshirt", 1, 1, 6f),
+                    L("hat.boonie", 1, 1, 5f), L("sunglasses", 1, 1, 4f)
                 },
                 ["Lvl2 Resources"] = new List<LootEntry>
                 {
@@ -277,6 +305,21 @@ namespace Oxide.Plugins
                 {
                     L("syringe.medical", 2, 5, 14f), L("largemedkit", 1, 2, 6f), L("ladder.wooden.wall", 1, 2, 4f), L("supply.signal", 1, 1, 1f)
                 },
+                ["Lvl2 Explosives"] = new List<LootEntry>
+                {
+                    L("gunpowder", 40, 120, 14f), L("sulfur", 50, 150, 12f), L("charcoal", 100, 250, 10f), L("grenade.beancan", 1, 2, 8f),
+                    L("explosive.satchel", 1, 1, 4f), L("explosives", 2, 6, 4f), L("explosive.timed", 1, 1, 1f)
+                },
+                ["Lvl2 Attachments"] = new List<LootEntry>
+                {
+                    L("weapon.mod.flashlight", 1, 1, 8f), L("weapon.mod.simplesight", 1, 1, 8f), L("weapon.mod.lasersight", 1, 1, 8f),
+                    L("weapon.mod.muzzlebrake", 1, 1, 8f), L("weapon.mod.muzzleboost", 1, 1, 6f), L("weapon.mod.holosight", 1, 1, 6f),
+                    L("weapon.mod.small.scope", 1, 1, 4f)
+                },
+                ["Lvl2 Scrap"] = new List<LootEntry>
+                {
+                    L("scrap", 20, 60, 20f), L("techparts", 1, 3, 10f)
+                },
 
                 ["Lvl3 Guns"] = new List<LootEntry>
                 {
@@ -288,10 +331,17 @@ namespace Oxide.Plugins
                     L("ammo.pistol", 20, 60, 12f), L("ammo.rifle", 20, 60, 14f), L("ammo.shotgun.slug", 8, 20, 6f),
                     L("ammo.pistol.hv", 20, 60, 5f), L("ammo.rifle.hv", 20, 60, 4f)
                 },
+                ["Lvl3 Armor"] = new List<LootEntry>
+                {
+                    L("metal.facemask", 1, 1, 10f), L("metal.plate.torso", 1, 1, 10f), L("riot.helmet", 1, 1, 8f),
+                    L("roadsign.jacket", 1, 1, 6f), L("roadsign.kilt", 1, 1, 6f), L("coffeecan.helmet", 1, 1, 5f),
+                    L("hazmatsuit", 1, 1, 6f), L("heavy.plate.helmet", 1, 1, 1f), L("heavy.plate.jacket", 1, 1, 1f),
+                    L("heavy.plate.pants", 1, 1, 1f)
+                },
                 ["Lvl3 Clothing"] = new List<LootEntry>
                 {
-                    L("coffeecan.helmet", 1, 1, 8f), L("roadsign.jacket", 1, 1, 8f), L("roadsign.kilt", 1, 1, 8f), L("jacket", 1, 1, 6f),
-                    L("shoes.boots", 1, 1, 6f), L("tactical.gloves", 1, 1, 4f), L("metal.facemask", 1, 1, 4f), L("metal.plate.torso", 1, 1, 3f)
+                    L("jacket", 1, 1, 8f), L("hoodie", 1, 1, 8f), L("pants", 1, 1, 8f), L("shoes.boots", 1, 1, 8f),
+                    L("tactical.gloves", 1, 1, 6f), L("hat.cap", 1, 1, 4f)
                 },
                 ["Lvl3 Resources"] = new List<LootEntry>
                 {
@@ -313,6 +363,22 @@ namespace Oxide.Plugins
                 {
                     L("syringe.medical", 2, 5, 14f), L("largemedkit", 1, 2, 8f), L("jackhammer", 1, 1, 4f), L("supply.signal", 1, 1, 2f)
                 },
+                ["Lvl3 Explosives"] = new List<LootEntry>
+                {
+                    L("gunpowder", 100, 250, 10f), L("sulfur", 100, 250, 10f), L("explosives", 5, 15, 8f), L("explosive.satchel", 1, 1, 8f),
+                    L("grenade.f1", 1, 1, 6f), L("ammo.rifle.explosive", 8, 16, 6f), L("explosive.timed", 1, 1, 4f),
+                    L("ammo.rocket.basic", 1, 1, 3f)
+                },
+                ["Lvl3 Attachments"] = new List<LootEntry>
+                {
+                    L("weapon.mod.holosight", 1, 1, 10f), L("weapon.mod.muzzleboost", 1, 1, 8f), L("weapon.mod.muzzlebrake", 1, 1, 8f),
+                    L("weapon.mod.small.scope", 1, 1, 8f), L("weapon.mod.extendedmags", 1, 1, 6f), L("weapon.mod.lasersight", 1, 1, 6f),
+                    L("weapon.mod.silencer", 1, 1, 5f), L("weapon.mod.targetingattachment", 1, 1, 3f)
+                },
+                ["Lvl3 Scrap"] = new List<LootEntry>
+                {
+                    L("scrap", 30, 80, 18f), L("techparts", 2, 4, 12f)
+                },
 
                 ["Lvl4 Guns"] = new List<LootEntry>
                 {
@@ -325,11 +391,16 @@ namespace Oxide.Plugins
                     L("ammo.rifle", 20, 60, 16f), L("ammo.rifle.hv", 20, 60, 8f), L("ammo.rifle.incendiary", 20, 60, 5f),
                     L("ammo.pistol.hv", 20, 60, 6f), L("ammo.shotgun.slug", 8, 20, 6f)
                 },
+                ["Lvl4 Armor"] = new List<LootEntry>
+                {
+                    L("metal.facemask", 1, 1, 10f), L("metal.plate.torso", 1, 1, 10f), L("riot.helmet", 1, 1, 6f),
+                    L("hazmatsuit", 1, 1, 5f), L("roadsign.kilt", 1, 1, 4f), L("heavy.plate.helmet", 1, 1, 4f),
+                    L("heavy.plate.jacket", 1, 1, 4f), L("heavy.plate.pants", 1, 1, 4f)
+                },
                 ["Lvl4 Clothing"] = new List<LootEntry>
                 {
-                    L("metal.facemask", 1, 1, 10f), L("metal.plate.torso", 1, 1, 10f), L("roadsign.kilt", 1, 1, 8f),
-                    L("tactical.gloves", 1, 1, 8f), L("hoodie", 1, 1, 6f), L("pants", 1, 1, 6f), L("shoes.boots", 1, 1, 6f),
-                    L("heavy.plate.helmet", 1, 1, 2f), L("heavy.plate.jacket", 1, 1, 2f), L("heavy.plate.pants", 1, 1, 2f)
+                    L("hoodie", 1, 1, 8f), L("pants", 1, 1, 8f), L("shoes.boots", 1, 1, 8f), L("tactical.gloves", 1, 1, 8f),
+                    L("jacket", 1, 1, 6f), L("hat.cap", 1, 1, 4f)
                 },
                 ["Lvl4 Resources"] = new List<LootEntry>
                 {
@@ -350,6 +421,22 @@ namespace Oxide.Plugins
                 ["Lvl4 Supplies"] = new List<LootEntry>
                 {
                     L("largemedkit", 1, 2, 12f), L("syringe.medical", 2, 5, 14f), L("jackhammer", 1, 1, 5f), L("supply.signal", 1, 1, 3f)
+                },
+                ["Lvl4 Explosives"] = new List<LootEntry>
+                {
+                    L("explosives", 10, 30, 10f), L("explosive.timed", 1, 1, 10f), L("explosive.satchel", 1, 1, 8f),
+                    L("ammo.rifle.explosive", 8, 16, 8f), L("grenade.f1", 1, 1, 6f), L("ammo.rocket.basic", 1, 1, 6f),
+                    L("sulfur", 150, 400, 6f), L("ammo.rocket.hv", 1, 1, 3f), L("ammo.rocket.fire", 1, 1, 3f)
+                },
+                ["Lvl4 Attachments"] = new List<LootEntry>
+                {
+                    L("weapon.mod.silencer", 1, 1, 10f), L("weapon.mod.8x.scope", 1, 1, 8f), L("weapon.mod.extendedmags", 1, 1, 8f),
+                    L("weapon.mod.holosight", 1, 1, 8f), L("weapon.mod.burstmodule", 1, 1, 6f), L("weapon.mod.small.scope", 1, 1, 6f),
+                    L("weapon.mod.muzzleboost", 1, 1, 6f), L("weapon.mod.targetingattachment", 1, 1, 4f)
+                },
+                ["Lvl4 Scrap"] = new List<LootEntry>
+                {
+                    L("scrap", 40, 100, 16f), L("techparts", 2, 5, 14f)
                 },
 
                 ["Prize"] = new List<LootEntry>
@@ -423,12 +510,20 @@ namespace Oxide.Plugins
                 tier.PrizeItems = Mathf.Clamp(tier.PrizeItems, 1, 6);
                 tier.Amount = Mathf.Clamp(tier.Amount, 0.1f, 20f);
                 if (tier.Cupboard == null) tier.Cupboard = Stock(1500, 1000, 200, 0);
-                if (tier.Mix == null) tier.Mix = Mix("Lvl1");
+                if (tier.Mix == null) tier.Mix = Mix("Lvl1", 4f, 4f);
             }
             if (_config.Version < new VersionNumber(1, 1, 0))
             {
                 // 1.1.0 replaced the shared loot tables with level tables. The old file is kept beside the new one.
                 try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.0.bak", true); } catch { }
+                _config.Tiers = DefaultTiers();
+                _config.Tables = DefaultTables();
+            }
+            else if (_config.Version < new VersionNumber(1, 2, 0))
+            {
+                // 1.2.0 added armour, explosives, attachments and scrap tables to every level. The old file is kept beside the new one.
+                _config.Blocked.RemoveAll(item => item == "scrap");
+                try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.1.bak", true); } catch { }
                 _config.Tiers = DefaultTiers();
                 _config.Tables = DefaultTables();
             }
@@ -944,7 +1039,16 @@ namespace Oxide.Plugins
             }
 
             // Every base gets at least one draw from each table in its mix; the rest follow the weights.
-            var promised = new Queue<string>(tier.Mix.Where(pair => pair.Value > 0f).Select(pair => pair.Key));
+            // They are shuffled so the guaranteed draws land in different boxes each time.
+            List<string> guaranteed = tier.Mix.Where(pair => pair.Value > 0f).Select(pair => pair.Key).ToList();
+            for (int i = guaranteed.Count - 1; i > 0; i--)
+            {
+                int swap = UnityEngine.Random.Range(0, i + 1);
+                string held = guaranteed[i];
+                guaranteed[i] = guaranteed[swap];
+                guaranteed[swap] = held;
+            }
+            var promised = new Queue<string>(guaranteed);
             foreach (StorageContainer box in raid.Boxes)
             {
                 if (box == null || box.IsDestroyed) continue;
