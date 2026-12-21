@@ -21,7 +21,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     private const string PluginVersion = "1.5.0";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 7);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 0);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
