@@ -1,0 +1,843 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Newtonsoft.Json;
+using Oxide.Core;
+using Oxide.Ext.RogueRust;
+using Oxide.Ext.RogueRust.Plugins;
+using Oxide.Ext.RogueRust.SDK;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("RogueRustLocker", "RogueAssassin", "1.0.0")]
+    [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
+    public sealed class RogueRustLocker : RogueRustPlugin
+    {
+        private const string PluginVersion = "1.0.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
+        private const string DataKey = "RogueRustLocker/data";
+        private const string CodeLockShortName = "lock.code";
+        private const string UiMenu = "rrlk.menu";
+
+        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustlocker.use";
+
+        private const string ColourWindow = "0.008 0.020 0.028 0.96";
+        private const string ColourHeader = "0.012 0.035 0.045 0.97";
+        private const string ColourButtonOff = "0.025 0.060 0.072 0.98";
+        private const string ColourActive = "0.10 0.68 0.82 1";
+        private const string ColourBrand = "0.95 0.42 0.12 1";
+        private const string ColourDanger = "0.70 0.15 0.13 1";
+        private const string ColourText = "0.92 0.95 0.96 1";
+        private const string ColourMuted = "0.58 0.68 0.72 1";
+
+        private Configuration _config;
+        private LockerData _data = new LockerData();
+        private readonly HashSet<BuildingPrivlidge> _cupboards = new HashSet<BuildingPrivlidge>();
+        private readonly Dictionary<long, List<ulong>> _clans = new Dictionary<long, List<ulong>>();
+        private readonly HashSet<ulong> _desired = new HashSet<ulong>();
+        private readonly Dictionary<ulong, bool> _passCache = new Dictionary<ulong, bool>();
+        private int _codeLockItemId;
+        private bool _ready;
+        private bool _dirty;
+
+        // What each player chose. Players who never opened the panel simply use the configured defaults.
+        private sealed class PlayerSettings
+        {
+            public bool AutoLock;
+            public bool AutoClose;
+            public float CloseSeconds;
+            public string Code = string.Empty;
+            public bool ShareLocks = true;
+            public bool ShareCupboards = true;
+        }
+
+        // Granted records which cupboard entries this plugin added, so it only ever removes its own.
+        private sealed class LockerData
+        {
+            public Dictionary<ulong, PlayerSettings> Players = new Dictionary<ulong, PlayerSettings>();
+            public Dictionary<ulong, HashSet<ulong>> Granted = new Dictionary<ulong, HashSet<ulong>>();
+        }
+
+        #region Configuration
+
+        private sealed class AutoLockConfig
+        {
+            [JsonProperty("Enabled", Order = 10)] public bool Enabled = true;
+            [JsonProperty("Lock Doors, Hatches And Gates", Order = 20)] public bool Doors = true;
+            [JsonProperty("Lock Storage Boxes", Order = 30)] public bool Boxes = true;
+            [JsonProperty("Lock Anything Else That Has A Lock Slot", Order = 40)] public bool Other = true;
+            [JsonProperty("Use A Code Lock From The Player's Inventory", Order = 50)] public bool ConsumeLock = true;
+            [JsonProperty("Auto Lock Is On For New Players", Order = 60)] public bool DefaultOn = false;
+        }
+
+        private sealed class AutoCloseConfig
+        {
+            [JsonProperty("Enabled", Order = 10)] public bool Enabled = true;
+            [JsonProperty("Auto Close Is On For New Players", Order = 20)] public bool DefaultOn = false;
+            [JsonProperty("Default Close Delay Seconds", Order = 30)] public float DefaultSeconds = 10f;
+            [JsonProperty("Minimum Close Delay Seconds", Order = 40)] public float MinimumSeconds = 3f;
+            [JsonProperty("Maximum Close Delay Seconds", Order = 50)] public float MaximumSeconds = 60f;
+        }
+
+        private sealed class SharingConfig
+        {
+            [JsonProperty("Share With Rust Team Members", Order = 10)] public bool Teams = true;
+            [JsonProperty("Share With Rust Clan Members", Order = 20)] public bool Clans = true;
+            [JsonProperty("Share Code Locks And Key Locks", Order = 30)] public bool Locks = true;
+            [JsonProperty("Share Tool Cupboard Authorisation", Order = 40)] public bool Cupboards = true;
+            [JsonProperty("Locks Are Shared For New Players", Order = 50)] public bool DefaultLocks = true;
+            [JsonProperty("Cupboards Are Shared For New Players", Order = 60)] public bool DefaultCupboards = true;
+            [JsonProperty("Seconds Between Full Cupboard Checks (15-600)", Order = 70)] public float CheckSeconds = 60f;
+        }
+
+        private sealed class Configuration
+        {
+            [JsonProperty("Auto Lock", Order = 10)] public AutoLockConfig AutoLock = new AutoLockConfig();
+            [JsonProperty("Auto Close", Order = 20)] public AutoCloseConfig AutoClose = new AutoCloseConfig();
+            [JsonProperty("Team And Clan Sharing", Order = 30)] public SharingConfig Sharing = new SharingConfig();
+            [JsonProperty("Chat Prefix", Order = 40)] public string Prefix = "<color=#2E9AFE>[Locker]</color> ";
+            [JsonProperty("Version (DO NOT CHANGE)", Order = int.MaxValue)] public VersionNumber Version = CurrentVersion;
+        }
+
+        protected override void LoadDefaultConfig()
+        {
+            _config = new Configuration();
+            SaveConfig();
+        }
+
+        protected override void LoadConfig()
+        {
+            base.LoadConfig();
+            // RogueRust config standard: replace pre-initialized collections instead of appending loaded values.
+            Config.Settings.ObjectCreationHandling = ObjectCreationHandling.Replace;
+            try
+            {
+                _config = Config.ReadObject<Configuration>();
+            }
+            catch (Exception exception)
+            {
+                try { System.IO.File.Copy(Config.Filename, Config.Filename + ".invalid", true); } catch { }
+                LogError("Configuration", "Invalid configuration: " + exception.Message + " Loading safe defaults.");
+                _config = new Configuration();
+            }
+
+            if (_config == null) _config = new Configuration();
+            if (_config.AutoLock == null) _config.AutoLock = new AutoLockConfig();
+            if (_config.AutoClose == null) _config.AutoClose = new AutoCloseConfig();
+            if (_config.Sharing == null) _config.Sharing = new SharingConfig();
+            if (_config.Prefix == null) _config.Prefix = string.Empty;
+
+            AutoCloseConfig close = _config.AutoClose;
+            close.MinimumSeconds = Mathf.Clamp(close.MinimumSeconds, 1f, 300f);
+            close.MaximumSeconds = Mathf.Clamp(close.MaximumSeconds, close.MinimumSeconds, 600f);
+            close.DefaultSeconds = Mathf.Clamp(close.DefaultSeconds, close.MinimumSeconds, close.MaximumSeconds);
+            _config.Sharing.CheckSeconds = Mathf.Clamp(_config.Sharing.CheckSeconds, 15f, 600f);
+
+            _config.Version = CurrentVersion;
+            SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(_config, true);
+        }
+
+        #endregion
+
+        #region Lifecycle
+
+        private void Init()
+        {
+            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
+        }
+
+        private void OnServerInitialized()
+        {
+            if (RogueRustExtension.CurrentVersion < MinimumExtension)
+            {
+                LogError("Lifecycle", "RogueRust " + MinimumExtension + " or newer is required; this server has " +
+                    RogueRustExtension.CurrentVersion + ". The plugin stays idle until the DLL is updated.");
+                return;
+            }
+
+            ItemDefinition definition = ItemManager.FindItemDefinition(CodeLockShortName);
+            if (definition != null) _codeLockItemId = definition.itemid;
+            else LogError("Lifecycle", "The game has no '" + CodeLockShortName + "' item, so auto lock is off.");
+
+            _data = LoadData(DataKey, () => new LockerData()) ?? new LockerData();
+            if (_data.Players == null) _data.Players = new Dictionary<ulong, PlayerSettings>();
+            if (_data.Granted == null) _data.Granted = new Dictionary<ulong, HashSet<ulong>>();
+
+            // One scan at start; spawn and kill hooks keep the set current after that.
+            foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
+                if (entity is BuildingPrivlidge cupboard) _cupboards.Add(cupboard);
+
+            _ready = true;
+            ReconcileAll();
+            Repeat(TimeSpan.FromSeconds(_config.Sharing.CheckSeconds), ReconcileAll, "locker-check");
+        }
+
+        private void Unload()
+        {
+            Rogue.Ui.DestroyOwner(Name);
+            if (_ready) SaveData(DataKey, _data);
+            _cupboards.Clear();
+            _clans.Clear();
+        }
+
+        private void Save()
+        {
+            SaveDataDebounced(DataKey, _data, TimeSpan.FromSeconds(3));
+        }
+
+        private void QueueReconcile()
+        {
+            if (!_ready) return;
+            // Several events often arrive together (a team forming, for example); they share one pass.
+            Delay(TimeSpan.FromSeconds(1), ReconcileAll, "locker-reconcile");
+        }
+
+        #endregion
+
+        #region Player settings
+
+        private PlayerSettings NewSettings()
+        {
+            return new PlayerSettings
+            {
+                AutoLock = _config.AutoLock.DefaultOn,
+                AutoClose = _config.AutoClose.DefaultOn,
+                CloseSeconds = _config.AutoClose.DefaultSeconds,
+                ShareLocks = _config.Sharing.DefaultLocks,
+                ShareCupboards = _config.Sharing.DefaultCupboards
+            };
+        }
+
+        // For reading: a player with nothing saved gets the defaults, and nothing is stored for them.
+        private PlayerSettings Read(ulong userId)
+        {
+            PlayerSettings settings;
+            return _data.Players.TryGetValue(userId, out settings) ? settings : NewSettings();
+        }
+
+        private PlayerSettings Edit(ulong userId)
+        {
+            PlayerSettings settings;
+            if (!_data.Players.TryGetValue(userId, out settings)) _data.Players[userId] = settings = NewSettings();
+            return settings;
+        }
+
+        private bool HasUse(ulong userId)
+        {
+            bool allowed;
+            if (_passCache.TryGetValue(userId, out allowed)) return allowed;
+            allowed = Rogue.Permissions.Has(userId.ToString(CultureInfo.InvariantCulture), UsePermission);
+            if (_passCache.Count < 512) _passCache[userId] = allowed;
+            return allowed;
+        }
+
+        private bool SharesLocks(ulong ownerId)
+        {
+            return ownerId != 0UL && _config.Sharing.Locks && Read(ownerId).ShareLocks && HasUse(ownerId);
+        }
+
+        private bool SharesCupboards(ulong ownerId)
+        {
+            return ownerId != 0UL && _config.Sharing.Cupboards && Read(ownerId).ShareCupboards && HasUse(ownerId);
+        }
+
+        private float CloseSecondsFor(PlayerSettings settings)
+        {
+            AutoCloseConfig close = _config.AutoClose;
+            float seconds = settings.CloseSeconds > 0f ? settings.CloseSeconds : close.DefaultSeconds;
+            return Mathf.Clamp(seconds, close.MinimumSeconds, close.MaximumSeconds);
+        }
+
+        #endregion
+
+        #region Auto lock
+
+        // Fires once per player-placed deployable, not for every entity the server spawns.
+        private void OnEntityBuilt(Planner planner, GameObject go)
+        {
+            if (!_ready || !_config.AutoLock.Enabled || _codeLockItemId == 0 || planner == null || go == null) return;
+
+            BasePlayer player = planner.GetOwnerPlayer();
+            if (player == null || player.IsNpc) return;
+
+            BaseEntity entity = go.ToBaseEntity();
+            if (!IsLockable(entity)) return;
+
+            PlayerSettings settings = Read(player.userID);
+            if (!settings.AutoLock || !HasUse(player.userID)) return;
+
+            // Let the entity finish spawning before a child is attached to it.
+            NextTick(() => PlaceLock(player, entity, settings));
+        }
+
+        // Whatever the game gives a lock slot to. The metal shop front is a storage container too, and is left alone.
+        private bool IsLockable(BaseEntity entity)
+        {
+            if (entity == null || entity is ShopFront || entity is BuildingPrivlidge) return false;
+            if (!entity.HasSlot(BaseEntity.Slot.Lock)) return false;
+
+            AutoLockConfig config = _config.AutoLock;
+            if (entity is Door) return config.Doors;
+            if (entity is StorageContainer) return config.Boxes;
+            return config.Other;
+        }
+
+        private void PlaceLock(BasePlayer player, BaseEntity entity, PlayerSettings settings)
+        {
+            if (player == null || !player.IsConnected || entity == null || entity.IsDestroyed) return;
+            if (entity.GetSlot(BaseEntity.Slot.Lock) != null) return;
+
+            bool consume = _config.AutoLock.ConsumeLock;
+            if (consume && player.inventory.GetAmount(_codeLockItemId, true, false) < 1)
+            {
+                Reply(player, "Lock.NoItem");
+                return;
+            }
+
+            string code = IsCode(settings.Code) ? settings.Code : RandomCode();
+            CodeLock placed;
+            if (!Locks.TryPlaceCodeLock(entity, player.userID, code, out placed)) return;
+
+            if (consume) player.inventory.Take(null, _codeLockItemId, 1, true);
+
+            // The lock's owner is allowed in without typing the code.
+            placed.whitelistPlayers.Add(player.userID);
+            Reply(player, "Lock.Placed", code);
+        }
+
+        private static bool IsCode(string code)
+        {
+            if (string.IsNullOrEmpty(code) || code.Length != 4) return false;
+            for (int index = 0; index < code.Length; index++)
+                if (code[index] < '0' || code[index] > '9') return false;
+            return true;
+        }
+
+        private static string RandomCode()
+        {
+            return UnityEngine.Random.Range(0, 10000).ToString("0000", CultureInfo.InvariantCulture);
+        }
+
+        #endregion
+
+        #region Auto close
+
+        // Only runs when a player opens a door by hand.
+        private void OnDoorOpened(Door door, BasePlayer player)
+        {
+            if (!_ready || !_config.AutoClose.Enabled || door == null || door.OwnerID == 0UL) return;
+
+            PlayerSettings settings = Read(door.OwnerID);
+            if (!settings.AutoClose || !HasUse(door.OwnerID)) return;
+            Locks.ScheduleClose(door, CloseSecondsFor(settings));
+        }
+
+        private void OnDoorClosed(Door door, BasePlayer player)
+        {
+            if (_ready && door != null) Locks.CancelClose(door);
+        }
+
+        #endregion
+
+        #region Team and clan access
+
+        // Asked each time a player tries to open or close a locked entity. Null leaves the lock as it is.
+        private object CanUseLockedEntity(BasePlayer player, BaseLock baseLock)
+        {
+            if (!_ready || !_config.Sharing.Locks || player == null || baseLock == null) return null;
+
+            ulong ownerId = baseLock.OwnerID;
+            if (ownerId == 0UL)
+            {
+                BaseEntity parent = baseLock.GetParentEntity();
+                if (parent != null) ownerId = parent.OwnerID;
+            }
+            if (ownerId == 0UL || ownerId == player.userID) return null;
+
+            // The cheap checks first: the owner's choice, then the team or clan, then the permission.
+            if (!Read(ownerId).ShareLocks) return null;
+            if (!Locks.AreAllies(player.userID, ownerId, _config.Sharing.Teams, _config.Sharing.Clans)) return null;
+            return HasUse(ownerId) ? (object)true : null;
+        }
+
+        private void OnEntitySpawned(BuildingPrivlidge cupboard)
+        {
+            if (cupboard == null) return;
+            _cupboards.Add(cupboard);
+            QueueReconcile();
+        }
+
+        private void OnEntityKill(BuildingPrivlidge cupboard)
+        {
+            if (cupboard == null) return;
+            _cupboards.Remove(cupboard);
+            if (cupboard.net != null && _data.Granted.Remove(cupboard.net.ID.Value)) _dirty = true;
+        }
+
+        private void OnCupboardAuthorize(BuildingPrivlidge cupboard, BasePlayer player)
+        {
+            QueueReconcile();
+        }
+
+        private void OnTeamAcceptInvite(RelationshipManager.PlayerTeam team, BasePlayer player)
+        {
+            QueueReconcile();
+        }
+
+        private void OnTeamLeave(RelationshipManager.PlayerTeam team, BasePlayer player)
+        {
+            QueueReconcile();
+        }
+
+        private void OnTeamKick(RelationshipManager.PlayerTeam team, BasePlayer leader, ulong target)
+        {
+            QueueReconcile();
+        }
+
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            QueueReconcile();
+        }
+
+        private static long ClanOf(ulong userId)
+        {
+            BasePlayer player = BasePlayer.FindByID(userId) ?? BasePlayer.FindSleeping(userId);
+            return player != null ? player.clanId : 0L;
+        }
+
+        private static RelationshipManager.PlayerTeam TeamOf(ulong userId)
+        {
+            return RelationshipManager.TeamsEnabled() ? RelationshipManager.ServerInstance.FindPlayersTeam(userId) : null;
+        }
+
+        // Brings every cupboard in line: allies are added, and anyone this plugin added who is no longer an ally is removed.
+        private void ReconcileAll()
+        {
+            if (!_ready) return;
+            _passCache.Clear();
+
+            if (!_config.Sharing.Cupboards)
+            {
+                if (_data.Granted.Count != 0) RevokeEverything();
+                return;
+            }
+
+            BuildClanMap();
+            List<BuildingPrivlidge> dead = null;
+            foreach (BuildingPrivlidge cupboard in _cupboards)
+            {
+                if (cupboard == null || cupboard.IsDestroyed || cupboard.net == null)
+                {
+                    if (dead == null) dead = new List<BuildingPrivlidge>();
+                    dead.Add(cupboard);
+                    continue;
+                }
+                Reconcile(cupboard);
+            }
+            if (dead != null)
+                foreach (BuildingPrivlidge gone in dead) _cupboards.Remove(gone);
+
+            if (_dirty) { _dirty = false; Save(); }
+        }
+
+        private void BuildClanMap()
+        {
+            _clans.Clear();
+            if (!_config.Sharing.Clans) return;
+            AddToClanMap(BasePlayer.activePlayerList);
+            AddToClanMap(BasePlayer.sleepingPlayerList);
+        }
+
+        private void AddToClanMap(IEnumerable<BasePlayer> players)
+        {
+            foreach (BasePlayer player in players)
+            {
+                if (player == null || player.clanId == 0L) continue;
+                List<ulong> members;
+                if (!_clans.TryGetValue(player.clanId, out members)) _clans[player.clanId] = members = new List<ulong>();
+                members.Add(player.userID);
+            }
+        }
+
+        private void Reconcile(BuildingPrivlidge cupboard)
+        {
+            ulong id = cupboard.net.ID.Value;
+            ulong owner = cupboard.OwnerID;
+
+            _desired.Clear();
+            if (SharesCupboards(owner))
+            {
+                if (_config.Sharing.Teams)
+                {
+                    RelationshipManager.PlayerTeam team = TeamOf(owner);
+                    if (team != null)
+                        foreach (ulong member in team.members) _desired.Add(member);
+                }
+                if (_config.Sharing.Clans)
+                {
+                    long clan = ClanOf(owner);
+                    List<ulong> members;
+                    if (clan != 0L && _clans.TryGetValue(clan, out members))
+                        foreach (ulong member in members) _desired.Add(member);
+                }
+                _desired.Remove(owner);
+            }
+
+            HashSet<ulong> granted;
+            _data.Granted.TryGetValue(id, out granted);
+
+            if (granted != null && granted.Count != 0)
+            {
+                List<ulong> remove = null;
+                foreach (ulong user in granted)
+                {
+                    // Gone from the list already (the owner removed them by hand), or no longer an ally.
+                    if (!_desired.Contains(user) || !cupboard.authorizedPlayers.Contains(user))
+                    {
+                        if (remove == null) remove = new List<ulong>();
+                        remove.Add(user);
+                    }
+                }
+                if (remove != null)
+                {
+                    foreach (ulong user in remove)
+                    {
+                        if (!_desired.Contains(user) && cupboard.authorizedPlayers.Contains(user)) Revoke(cupboard, user);
+                        granted.Remove(user);
+                    }
+                    _dirty = true;
+                    if (granted.Count == 0) _data.Granted.Remove(id);
+                }
+            }
+
+            foreach (ulong user in _desired)
+            {
+                if (cupboard.authorizedPlayers.Contains(user)) continue;
+                if (cupboard.AtMaxAuthCapacity()) break;
+                Grant(cupboard, user);
+                if (!cupboard.authorizedPlayers.Contains(user)) continue;
+
+                HashSet<ulong> record;
+                if (!_data.Granted.TryGetValue(id, out record)) _data.Granted[id] = record = new HashSet<ulong>();
+                record.Add(user);
+                _dirty = true;
+            }
+        }
+
+        // An online player goes through the game's own method so their client updates at once.
+        private static void Grant(BuildingPrivlidge cupboard, ulong userId)
+        {
+            BasePlayer online = BasePlayer.FindByID(userId);
+            if (online != null) cupboard.AddPlayer(online, userId, true);
+            else cupboard.authorizedPlayers.Add(userId);
+            cupboard.SendNetworkUpdate();
+        }
+
+        private static void Revoke(BuildingPrivlidge cupboard, ulong userId)
+        {
+            BasePlayer online = BasePlayer.FindByID(userId);
+            if (online != null) cupboard.RemovePlayer(online, userId);
+            else cupboard.authorizedPlayers.Remove(userId);
+            cupboard.SendNetworkUpdate();
+        }
+
+        private void RevokeEverything()
+        {
+            foreach (BuildingPrivlidge cupboard in _cupboards)
+            {
+                if (cupboard == null || cupboard.IsDestroyed || cupboard.net == null) continue;
+                HashSet<ulong> granted;
+                if (!_data.Granted.TryGetValue(cupboard.net.ID.Value, out granted)) continue;
+                foreach (ulong user in granted)
+                    if (cupboard.authorizedPlayers.Contains(user)) Revoke(cupboard, user);
+            }
+            _data.Granted.Clear();
+            _dirty = false;
+            Save();
+        }
+
+        #endregion
+
+        #region Settings panel
+
+        // The panel is built when it is opened and again after each change, so it costs nothing while closed.
+        private void OpenMenu(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected || !_ready) return;
+            PlayerSettings settings = Read(player.userID);
+
+            bool lockOn = _config.AutoLock.Enabled;
+            bool closeOn = _config.AutoClose.Enabled;
+            bool shareOn = _config.Sharing.Locks || _config.Sharing.Cupboards;
+
+            int rows = (lockOn ? 2 : 0) + (closeOn ? 2 : 0) + (_config.Sharing.Locks ? 1 : 0) + (_config.Sharing.Cupboards ? 1 : 0);
+            const float rowHeight = 40f;
+            const float width = 420f;
+            float height = 52f + rows * rowHeight + 34f;
+
+            RogueUiDocument ui = CreateUi(UiMenu);
+            ui.Panel(UiMenu, "Overlay", new RogueUiRect("0.5 0.5", "0.5 0.5",
+                Num(-width / 2f) + " " + Num(-height / 2f), Num(width / 2f) + " " + Num(height / 2f)), ColourWindow, true);
+            ui.Panel("rrlk.header", UiMenu, Px(0f, 0f, width, 40f), ColourHeader);
+            ui.Label("rrlk.title", "rrlk.header", Px(14f, 0f, width - 60f, 40f), Message("Menu.Title", player), 16, ColourText, "MiddleLeft");
+            ui.Button("rrlk.close", "rrlk.header", Px(width - 40f, 6f, 30f, 28f), "×",
+                UiActionCallback(player, "close", () => DestroyUi(player, UiMenu)), ColourDanger, 15);
+
+            float y = 52f;
+            if (lockOn)
+            {
+                Toggle(ui, player, "lock", y, Message("Menu.AutoLock", player), settings.AutoLock, () => { Edit(player.userID).AutoLock = !Read(player.userID).AutoLock; });
+                y += rowHeight;
+                Row(ui, "code", y, Message("Menu.Code", player));
+                string codeCallback = UiCallback(player, "code", arg => SetCode(player, UiCallbackArgument(arg, 0)));
+                ui.Input("rrlk.code", UiMenu, Px(width - 250f, y + 4f, 100f, 28f), settings.Code ?? string.Empty, codeCallback, 13, ColourText, 4);
+                ui.Button("rrlk.code.random", UiMenu, Px(width - 142f, y + 4f, 128f, 28f), Message("Menu.Random", player),
+                    UiActionCallback(player, "code.random", () => SetCode(player, string.Empty)), ColourButtonOff, 11);
+                y += rowHeight;
+            }
+
+            if (closeOn)
+            {
+                Toggle(ui, player, "close", y, Message("Menu.AutoClose", player), settings.AutoClose, () => { Edit(player.userID).AutoClose = !Read(player.userID).AutoClose; });
+                y += rowHeight;
+                Row(ui, "delay", y, Message("Menu.Delay", player));
+                float seconds = CloseSecondsFor(settings);
+                float[] steps = { -5f, -1f, 1f, 5f };
+                float[] places = { width - 290f, width - 244f, width - 116f, width - 70f };
+                for (int index = 0; index < steps.Length; index++)
+                {
+                    float step = steps[index];
+                    ui.Button("rrlk.delay." + index, UiMenu, Px(places[index], y + 4f, 42f, 28f),
+                        (step > 0f ? "+" : "") + step.ToString("0", CultureInfo.InvariantCulture),
+                        UiActionCallback(player, "delay." + index, () => ChangeDelay(player, step)), ColourButtonOff, 11);
+                }
+                ui.Label("rrlk.delay.now", UiMenu, Px(width - 198f, y + 4f, 78f, 28f),
+                    seconds.ToString("0.#", CultureInfo.InvariantCulture) + " s", 12, ColourText, "MiddleCenter");
+                y += rowHeight;
+            }
+
+            if (_config.Sharing.Locks)
+            {
+                Toggle(ui, player, "shareLocks", y, Message("Menu.ShareLocks", player), settings.ShareLocks, () => { Edit(player.userID).ShareLocks = !Read(player.userID).ShareLocks; });
+                y += rowHeight;
+            }
+            if (_config.Sharing.Cupboards)
+            {
+                Toggle(ui, player, "shareCupboards", y, Message("Menu.ShareCupboards", player), settings.ShareCupboards,
+                    () => { Edit(player.userID).ShareCupboards = !Read(player.userID).ShareCupboards; QueueReconcile(); });
+                y += rowHeight;
+            }
+
+            if (shareOn)
+                ui.Label("rrlk.note", UiMenu, Px(14f, y + 4f, width - 28f, 24f), Message("Menu.Note", player), 10, ColourMuted, "MiddleLeft");
+            ShowUi(player, ui);
+        }
+
+        private void Row(RogueUiDocument ui, string key, float y, string text)
+        {
+            ui.Label("rrlk.label." + key, UiMenu, Px(14f, y, 170f, 36f), text, 12, ColourText, "MiddleLeft");
+        }
+
+        // One on/off row. The button changes the setting, saves it and redraws the panel.
+        private void Toggle(RogueUiDocument ui, BasePlayer player, string key, float y, string text, bool on, Action change)
+        {
+            Row(ui, key, y, text);
+            ui.Button("rrlk." + key, UiMenu, Px(420f - 142f, y + 4f, 128f, 28f), Message(on ? "Menu.On" : "Menu.Off", player),
+                UiActionCallback(player, key, () =>
+                {
+                    if (!HasUse(player.userID)) return;
+                    change();
+                    Save();
+                    OpenMenu(player);
+                }), on ? ColourActive : ColourButtonOff, 11);
+        }
+
+        private void SetCode(BasePlayer player, string text)
+        {
+            string code = (text ?? string.Empty).Trim();
+            if (code.Length != 0 && !IsCode(code))
+            {
+                Reply(player, "Code.Invalid");
+                OpenMenu(player);
+                return;
+            }
+            Edit(player.userID).Code = code;
+            Save();
+            OpenMenu(player);
+        }
+
+        private void ChangeDelay(BasePlayer player, float step)
+        {
+            PlayerSettings settings = Edit(player.userID);
+            AutoCloseConfig close = _config.AutoClose;
+            settings.CloseSeconds = Mathf.Clamp(CloseSecondsFor(settings) + step, close.MinimumSeconds, close.MaximumSeconds);
+            Save();
+            OpenMenu(player);
+        }
+
+        // Positions are measured in pixels from the panel's top left corner.
+        private static RogueUiRect Px(float x, float y, float width, float height)
+        {
+            return new RogueUiRect("0 1", "0 1", Num(x) + " " + Num(-(y + height)), Num(x + width) + " " + Num(-y));
+        }
+
+        private static string Num(float value)
+        {
+            return value.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        #endregion
+
+        #region Commands
+
+        [RogueCommand("locker", Description = "Opens your auto lock, auto close and sharing settings.",
+            Usage = "/locker", Category = "Building", Permission = UsePermission, CooldownSeconds = 1.0, AllowChat = true, AllowConsole = false)]
+        private RogueCommandResult LockerCommand(RogueCommandContext context, string[] args)
+        {
+            BasePlayer player = context.NativePlayer;
+            if (player == null) return RogueCommandResult.Fail("This command can only be used in game.");
+            if (!_ready) return RogueCommandResult.Fail(Message("Error.NotReady", player));
+            OpenMenu(player);
+            return RogueCommandResult.Ok(string.Empty);
+        }
+
+        [RogueCommand("autolock", Description = "Turns auto lock on or off, or sets the code new locks get.",
+            Usage = "/autolock [on|off|code 1234]", Category = "Building", Permission = UsePermission, CooldownSeconds = 1.0, AllowChat = true, AllowConsole = false)]
+        private RogueCommandResult AutoLockCommand(RogueCommandContext context, string[] args)
+        {
+            BasePlayer player = context.NativePlayer;
+            if (player == null) return RogueCommandResult.Fail("This command can only be used in game.");
+            if (!_ready || !_config.AutoLock.Enabled) return RogueCommandResult.Fail(Message("Error.NotReady", player));
+
+            string choice = args != null && args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
+            if (choice == "code")
+            {
+                string code = args.Length > 1 ? args[1] : string.Empty;
+                if (code.Length != 0 && !IsCode(code)) return RogueCommandResult.Fail(Message("Code.Invalid", player));
+                Edit(player.userID).Code = code;
+                Save();
+                return RogueCommandResult.Ok(_config.Prefix + Message(code.Length != 0 ? "Code.Set" : "Code.Random", player));
+            }
+
+            PlayerSettings settings = Edit(player.userID);
+            bool on;
+            if (!TryChoice(choice, settings.AutoLock, out on)) return RogueCommandResult.Fail(Message("Usage.Lock", player));
+            settings.AutoLock = on;
+            Save();
+            return RogueCommandResult.Ok(_config.Prefix + Message(on ? "Lock.On" : "Lock.Off", player));
+        }
+
+        [RogueCommand("autoclose", Description = "Closes your doors again a few seconds after someone opens them.",
+            Usage = "/autoclose [on|off|seconds]", Category = "Building", Permission = UsePermission, CooldownSeconds = 1.0, AllowChat = true, AllowConsole = false)]
+        private RogueCommandResult AutoCloseCommand(RogueCommandContext context, string[] args)
+        {
+            BasePlayer player = context.NativePlayer;
+            if (player == null) return RogueCommandResult.Fail("This command can only be used in game.");
+            if (!_ready || !_config.AutoClose.Enabled) return RogueCommandResult.Fail(Message("Error.NotReady", player));
+
+            PlayerSettings settings = Edit(player.userID);
+            string choice = args != null && args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
+            float seconds;
+            bool on;
+            if (float.TryParse(choice, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds))
+            {
+                settings.CloseSeconds = Mathf.Clamp(seconds, _config.AutoClose.MinimumSeconds, _config.AutoClose.MaximumSeconds);
+                settings.AutoClose = true;
+            }
+            else if (TryChoice(choice, settings.AutoClose, out on)) settings.AutoClose = on;
+            else return RogueCommandResult.Fail(Message("Usage.Close", player));
+
+            Save();
+            if (!settings.AutoClose) return RogueCommandResult.Ok(_config.Prefix + Message("Close.Off", player));
+            return RogueCommandResult.Ok(_config.Prefix + string.Format(CultureInfo.InvariantCulture, Message("Close.On", player), CloseSecondsFor(settings)));
+        }
+
+        [RogueCommand("teamaccess", Aliases = new[] { "ta" }, Description = "Turns sharing your locks and cupboards with your team and clan on or off.",
+            Usage = "/teamaccess [on|off]", Category = "Building", Permission = UsePermission, CooldownSeconds = 1.0, AllowChat = true, AllowConsole = false)]
+        private RogueCommandResult TeamAccessCommand(RogueCommandContext context, string[] args)
+        {
+            BasePlayer player = context.NativePlayer;
+            if (player == null) return RogueCommandResult.Fail("This command can only be used in game.");
+            if (!_ready) return RogueCommandResult.Fail(Message("Error.NotReady", player));
+
+            PlayerSettings settings = Edit(player.userID);
+            string choice = args != null && args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
+            bool on;
+            if (!TryChoice(choice, settings.ShareLocks && settings.ShareCupboards, out on)) return RogueCommandResult.Fail(Message("Usage.Share", player));
+
+            settings.ShareLocks = on;
+            settings.ShareCupboards = on;
+            Save();
+            QueueReconcile();
+            return RogueCommandResult.Ok(_config.Prefix + Message(on ? "Share.On" : "Share.Off", player));
+        }
+
+        // "on", "off", or nothing to flip the current value.
+        private static bool TryChoice(string choice, bool current, out bool result)
+        {
+            result = current;
+            if (choice == "on") result = true;
+            else if (choice == "off") result = false;
+            else if (choice.Length == 0) result = !current;
+            else return false;
+            return true;
+        }
+
+        #endregion
+
+        #region Messages
+
+        private void Reply(BasePlayer player, string key, params object[] arguments)
+        {
+            if (player == null || !player.IsConnected) return;
+            string text = Message(key, player);
+            if (arguments != null && arguments.Length != 0) text = string.Format(CultureInfo.InvariantCulture, text, arguments);
+            player.ChatMessage(_config.Prefix + text);
+        }
+
+        protected override IReadOnlyDictionary<string, string> DefaultMessages
+        {
+            get
+            {
+                return new Dictionary<string, string>
+                {
+                    ["Menu.Title"] = "Locker",
+                    ["Menu.AutoLock"] = "Auto lock",
+                    ["Menu.Code"] = "Lock code",
+                    ["Menu.Random"] = "Random each time",
+                    ["Menu.AutoClose"] = "Auto close doors",
+                    ["Menu.Delay"] = "Close after",
+                    ["Menu.ShareLocks"] = "Team can open my locks",
+                    ["Menu.ShareCupboards"] = "Team can use my cupboards",
+                    ["Menu.Note"] = "Team means your Rust team or clan. Anyone you authorise by hand stays authorised.",
+                    ["Menu.On"] = "ON",
+                    ["Menu.Off"] = "OFF",
+                    ["Lock.On"] = "Auto lock is on. Doors and boxes you build get a code lock from your inventory.",
+                    ["Lock.Off"] = "Auto lock is off.",
+                    ["Lock.Placed"] = "A code lock was fitted. The code is {0}.",
+                    ["Lock.NoItem"] = "Auto lock needs a code lock in your inventory.",
+                    ["Code.Set"] = "New locks will use that code.",
+                    ["Code.Random"] = "New locks will get a random code each time.",
+                    ["Code.Invalid"] = "A code is four digits, for example 1234.",
+                    ["Close.On"] = "Your doors close {0:0.#} seconds after they are opened.",
+                    ["Close.Off"] = "Auto close is off.",
+                    ["Share.On"] = "Your team and clan can open your locks and use your tool cupboards.",
+                    ["Share.Off"] = "Sharing is off. Only people you authorise yourself have access.",
+                    ["Usage.Lock"] = "Use /autolock on, /autolock off or /autolock code 1234.",
+                    ["Usage.Close"] = "Use /autoclose on, /autoclose off or /autoclose 10.",
+                    ["Usage.Share"] = "Use /teamaccess on or /teamaccess off.",
+                    ["Error.NotReady"] = "Locker is not available right now."
+                };
+            }
+        }
+
+        #endregion
+    }
+}

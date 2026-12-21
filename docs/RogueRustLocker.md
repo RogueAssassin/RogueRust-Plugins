@@ -1,0 +1,90 @@
+# RogueRustLocker
+
+> Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
+
+**Version:** `1.0.0`  
+**Author:** RogueAssassin  
+**Frameworks:** Oxide / Carbon  
+**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
+
+[Plugin source](../plugins/RogueRustLocker.cs) · [Back to plugin catalogue](../README.md)
+
+## Recent Changes
+
+- **1.0.0:** First release.
+
+## Features
+
+- **Settings panel:** `/locker` opens a panel with a button for each setting. It is built when opened and redrawn after each change, so it costs nothing while closed.
+- **Auto lock:** a door, hatch, gate or storage box you place gets a code lock from your inventory. Pick your own four-digit code, or get a random one each time. The owner is let in without typing it.
+- **Anything with a lock slot:** the plugin asks the game whether the entity takes a lock rather than keeping its own table of positions, so it uses the game's own placement. The metal shop front and tool cupboards are left alone.
+- **Auto close:** doors you own close themselves a few seconds after someone opens them. Players pick the delay within your limits. One shared timer in the DLL handles every waiting door, and it only runs while a door is waiting.
+- **Team and clan locks:** anyone on the owner's Rust team or in their clan can open the owner's locked doors and boxes without the code. It is checked only when someone uses a locked entity.
+- **Team and clan cupboards:** allies are authorised on the owner's tool cupboards. When someone leaves or is kicked, only the entries this plugin added are removed, so anyone you authorised by hand stays.
+- **Each player chooses:** every setting is per player, and players who never open the panel use your defaults.
+- **Light on the server:** it listens for placing a deployable, opening or closing a door and using a lock, never every entity spawn or every tick. The cupboards are scanned once at start, then kept current by spawn and kill hooks, with a full check about once a minute and straight after team changes.
+
+## Permissions
+
+| Permission | Default | Allows |
+|---|---|---|
+| `roguerustlocker.use` | Players | Using the panel and commands, and having your locks, cupboards and doors handled by the plugin |
+
+## Commands
+
+| Command | Who | What it does |
+|---|---|---|
+| `/locker` | Players | Opens the settings panel |
+| `/autolock [on\|off]` | Players | Turns auto lock on or off (no argument toggles it) |
+| `/autolock code 1234` | Players | Sets the code new locks get. `/autolock code` alone goes back to a random code |
+| `/autoclose [on\|off\|seconds]` | Players | Turns auto close on or off, or sets the delay in seconds |
+| `/teamaccess [on\|off]` (or `/ta`) | Players | Turns sharing locks and cupboards with your team and clan on or off |
+
+## Configuration
+
+**Auto Lock**
+
+| Option | Default | Notes |
+|---|---|---|
+| `Enabled` | `true` | |
+| `Lock Doors, Hatches And Gates` | `true` | |
+| `Lock Storage Boxes` | `true` | |
+| `Lock Anything Else That Has A Lock Slot` | `true` | |
+| `Use A Code Lock From The Player's Inventory` | `true` | When off, locks are free |
+| `Auto Lock Is On For New Players` | `false` | |
+
+**Auto Close**
+
+| Option | Default | Notes |
+|---|---|---|
+| `Enabled` | `true` | |
+| `Auto Close Is On For New Players` | `false` | |
+| `Default Close Delay Seconds` | `10` | Kept between the minimum and maximum |
+| `Minimum Close Delay Seconds` | `3` | |
+| `Maximum Close Delay Seconds` | `60` | |
+
+**Team And Clan Sharing**
+
+| Option | Default | Notes |
+|---|---|---|
+| `Share With Rust Team Members` | `true` | |
+| `Share With Rust Clan Members` | `true` | |
+| `Share Code Locks And Key Locks` | `true` | |
+| `Share Tool Cupboard Authorisation` | `true` | |
+| `Locks Are Shared For New Players` | `true` | |
+| `Cupboards Are Shared For New Players` | `true` | |
+| `Seconds Between Full Cupboard Checks (15-600)` | `60` | |
+
+`Chat Prefix` sets the text in front of chat replies. A setting you turn off in the config also disappears from the panel.
+
+## Localization
+
+Messages, including the panel text, are in the plugin's lang file and can be edited.
+
+## Installation
+
+Install the latest [RogueRust DLL](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases), then place `RogueRustLocker.cs` in the plugin directory.
+
+## Updating
+
+Replace the `.cs` file. Your configuration and each player's settings are kept.
