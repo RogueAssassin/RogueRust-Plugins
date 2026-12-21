@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.4.7")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.5.0")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,13 +19,15 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.4.7";
+    private const string PluginVersion = "1.5.0";
 
     private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 7);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
     private const string ChinookPrefab = "assets/prefabs/npc/ch47/ch47scientists.entity.prefab";
+    // Marks the Chinooks this plugin spawned, so the game's own monument Chinooks keep their vanilla drops.
+    private const ulong OwnedChinookTag = 7656119864121471UL;
     private const string CargoShipPrefab = "assets/content/vehicles/boats/cargoship/cargoshiptest.prefab";
 
     private readonly HashSet<ulong> _scheduledChinooks = new();
@@ -155,7 +157,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     private object? CanHelicopterDropCrate(CH47HelicopterAIController chinook)
     {
         DropDirectorSettings drop = _config.Chinook.DropDirector;
-        if (!_config.Chinook.Enabled || !drop.Enabled || !drop.BlockVanillaDrops)
+        if (!_config.Chinook.Enabled || !drop.Enabled || !drop.BlockVanillaDrops || !IsDirected(chinook))
             return null;
 
         ScheduleChinookDrop(chinook);
@@ -478,6 +480,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         if (chinook == null)
             return false;
 
+        chinook.skinID = OwnedChinookTag;
         chinook.TriggeredEventSpawn();
         chinook.Spawn();
         ShowRandomGameTip(RogueWorldEventType.Chinook, _config.GameTips.Chinook);
@@ -602,6 +605,12 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
             return (float)((_random.NextDouble() * 2d - 1d) * edge);
     }
 
+    // Our own Chinooks always get directed drops; the game's can too, if the owner asks for it.
+    private bool IsDirected(CH47HelicopterAIController chinook)
+    {
+        return chinook != null && (chinook.skinID == OwnedChinookTag || _config.Chinook.DropDirector.DirectVanillaChinooks);
+    }
+
     private void ScheduleChinookDrop(CH47HelicopterAIController chinook)
     {
         DropDirectorSettings drop = _config.Chinook.DropDirector;
@@ -610,7 +619,8 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
             !drop.Enabled ||
             chinook == null ||
             chinook.IsDestroyed ||
-            chinook.net == null)
+            chinook.net == null ||
+            !IsDirected(chinook))
             return;
 
         ulong id = chinook.net.ID.Value;
@@ -1630,6 +1640,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     {
         [JsonProperty("Enabled")]
         public bool Enabled = true;
+
+        [JsonProperty("Also Direct The Game's Own Monument Chinooks (Off = They Drop Where Vanilla Does)")]
+        public bool DirectVanillaChinooks;
 
         [JsonProperty("Block Vanilla Drops")]
         public bool BlockVanillaDrops = true;
