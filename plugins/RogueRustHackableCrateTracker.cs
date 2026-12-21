@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustHackableCrateTracker", "RogueAssassin", "2.2.5")]
+    [Info("RogueRustHackableCrateTracker", "RogueAssassin", "2.3.0")]
     [Description("Reports who starts hacking a locked crate, who loots it, and crates left unopened after they unlock.")]
     public sealed class RogueRustHackableCrateTracker : RogueRustPlugin
     {
-        private const string PluginVersion = "2.2.5";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 2, 5);
+        private const string PluginVersion = "2.3.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 0);
         [RoguePermission(Default = RoguePermissionLevel.Player)]
         private const string PermissionUse = "roguerusthackablecratetracker.use";
 
@@ -31,6 +31,9 @@ namespace Oxide.Plugins
 
         private Configuration _config;
         private readonly Dictionary<ulong, TrackedCrate> _tracked = new Dictionary<ulong, TrackedCrate>();
+        private readonly List<RogueMonumentInfo> _oilRigs = new List<RogueMonumentInfo>();
+
+        private enum CrateKind { Other, CargoShip, OilRig, GhostShip }
 
         private sealed class TrackedCrate
         {
@@ -39,6 +42,8 @@ namespace Oxide.Plugins
             public string HackerName = string.Empty;
             public Vector3 Position;
             public string Grid = string.Empty;
+            public string Place = string.Empty;
+            public CrateKind Kind;
             public bool Started;
             public bool Unlocked;
             public bool Looted;
@@ -83,6 +88,18 @@ namespace Oxide.Plugins
 
             [JsonProperty("Report The Player Who Loots A Crate")]
             public bool Looted = true;
+
+            [JsonProperty("Report Crates On The Cargo Ship")]
+            public bool CargoShip = true;
+
+            [JsonProperty("Report Crates On Oil Rigs")]
+            public bool OilRigs = true;
+
+            [JsonProperty("Report Crates On Ghost Ships")]
+            public bool GhostShips = true;
+
+            [JsonProperty("Report Every Other Crate (Chinook Drops, Events)")]
+            public bool OtherCrates = true;
         }
 
         private sealed class DiscordSettings
@@ -151,6 +168,9 @@ namespace Oxide.Plugins
 
         private void OnServerInitialized()
         {
+            // Worked out once: which monuments are oil rigs, so a crate is named by the rig it sits on.
+            foreach (RogueMonumentInfo monument in World.GetMonuments())
+                if (IsOilRig(monument)) _oilRigs.Add(monument);
             if (_config.Discord.Enabled && !IsValidWebhook(_config.Discord.WebhookUrl))
                 LogWarning("Networking", "Discord reporting is enabled, but the webhook URL is empty or invalid.");
         }
@@ -158,6 +178,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             _tracked.Clear();
+            _oilRigs.Clear();
         }
 
         #endregion
@@ -198,7 +219,7 @@ namespace Oxide.Plugins
 
             float seconds = Mathf.Max(1f, HackableLockedCrate.requiredHackSeconds - crate.hackSeconds);
             if (_config.Reporting.HackStarted)
-                Report(state, "Hack.Started", ColourStarted, CleanName(state.HackerName), state.Grid, FormatDuration(seconds));
+                Report(state, "Hack.Started", ColourStarted, CleanName(state.HackerName), Where(state), FormatDuration(seconds));
 
             // OnCrateHackEnd is the authoritative signal; this covers a framework build that does not raise it.
             ulong id = crate.net.ID.Value;
@@ -223,7 +244,7 @@ namespace Oxide.Plugins
 
             state.Unlocked = true;
             if (_config.Reporting.Unlocked)
-                Report(state, "Hack.Unlocked", ColourUnlocked, state.Grid);
+                Report(state, "Hack.Unlocked", ColourUnlocked, Where(state));
 
             float minutes = _config.Reporting.UnopenedMinutes;
             if (minutes > 0f)
@@ -240,7 +261,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            Report(state, "Hack.Unopened", ColourUnopened, state.Grid,
+            Report(state, "Hack.Unopened", ColourUnopened, Where(state),
                 _config.Reporting.UnopenedMinutes.ToString("0.#", CultureInfo.InvariantCulture));
         }
 
@@ -256,13 +277,72 @@ namespace Oxide.Plugins
             state.Looted = true;
 
             if (_config.Reporting.Looted)
-                Report(state, "Hack.Looted", ColourLooted, CleanName(player.displayName), state.Grid);
+                Report(state, "Hack.Looted", ColourLooted, CleanName(player.displayName), Where(state));
         }
 
         // Typed so Oxide only calls this for hackable crates instead of every entity the server removes.
         private void OnEntityKill(HackableLockedCrate crate)
         {
             if (crate != null && crate.net != null) _tracked.Remove(crate.net.ID.Value);
+        }
+
+        private static bool IsOilRig(RogueMonumentInfo monument)
+        {
+            string text = (monument.Name ?? string.Empty) + " " + (monument.DisplayName ?? string.Empty);
+            return text.IndexOf("oilrig", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   text.IndexOf("oil rig", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Cargo ship crates ride on the ship; the oil rig and ghost ship crates have prefabs of their own.
+        private static CrateKind Classify(HackableLockedCrate crate)
+        {
+            string prefab = crate.ShortPrefabName ?? string.Empty;
+            if (prefab.IndexOf("oilrig", StringComparison.OrdinalIgnoreCase) >= 0) return CrateKind.OilRig;
+            if (prefab.IndexOf("ghostship", StringComparison.OrdinalIgnoreCase) >= 0) return CrateKind.GhostShip;
+            return crate.GetParentEntity() is CargoShip ? CrateKind.CargoShip : CrateKind.Other;
+        }
+
+        private string PlaceName(HackableLockedCrate crate, CrateKind kind, Vector3 position)
+        {
+            if (kind == CrateKind.CargoShip) return Message("Place.CargoShip");
+            if (kind == CrateKind.GhostShip) return Message("Place.GhostShip");
+            if (kind != CrateKind.OilRig) return string.Empty;
+
+            RogueMonumentInfo nearest = null;
+            float best = float.MaxValue;
+            foreach (RogueMonumentInfo rig in _oilRigs)
+            {
+                float distance = (rig.Position - position).sqrMagnitude;
+                if (distance < best) { best = distance; nearest = rig; }
+            }
+            if (nearest == null) return Message("Place.OilRig");
+            string text = (nearest.Name ?? string.Empty) + " " + (nearest.DisplayName ?? string.Empty);
+            bool large = text.IndexOf("large", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         text.IndexOf("oilrig_2", StringComparison.OrdinalIgnoreCase) >= 0;
+            return Message(large ? "Place.LargeOilRig" : "Place.SmallOilRig");
+        }
+
+        private bool Wanted(CrateKind kind)
+        {
+            ReportingSettings settings = _config.Reporting;
+            switch (kind)
+            {
+                case CrateKind.CargoShip: return settings.CargoShip;
+                case CrateKind.OilRig: return settings.OilRigs;
+                case CrateKind.GhostShip: return settings.GhostShips;
+                default: return settings.OtherCrates;
+            }
+        }
+
+        // A ship keeps moving, so the grid is read again each time something is reported.
+        private static string Where(TrackedCrate state)
+        {
+            if (state.Crate != null && !state.Crate.IsDestroyed)
+            {
+                state.Position = state.Crate.transform.position;
+                state.Grid = MapHelper.PositionToString(state.Position);
+            }
+            return state.Place.Length == 0 ? state.Grid : state.Place + " (" + state.Grid + ")";
         }
 
         private TrackedCrate GetOrCreate(HackableLockedCrate crate)
@@ -272,11 +352,15 @@ namespace Oxide.Plugins
             if (_tracked.TryGetValue(id, out state)) return state;
 
             Vector3 position = crate.transform.position;
+            CrateKind kind = Classify(crate);
+            string place = PlaceName(crate, kind, position);
             state = new TrackedCrate
             {
                 Crate = crate,
                 Position = position,
-                Grid = MapHelper.PositionToString(position)
+                Grid = MapHelper.PositionToString(position),
+                Kind = kind,
+                Place = place
             };
             _tracked[id] = state;
             return state;
@@ -288,6 +372,7 @@ namespace Oxide.Plugins
 
         private void Report(TrackedCrate state, string messageKey, int discordColour, params object[] arguments)
         {
+            if (!Wanted(state.Kind)) return;
             ReportingSettings settings = _config.Reporting;
 
             if (settings.Chat)
@@ -346,6 +431,7 @@ namespace Oxide.Plugins
         private Dictionary<string, object> BuildDiscordPayload(string title, TrackedCrate state, int colour)
         {
             var fields = new List<Dictionary<string, object>> { Field("Grid", state.Grid, true) };
+            if (state.Place.Length != 0) fields.Insert(0, Field("Location", StripRichText(state.Place), true));
             if (_config.Location.IncludeCoordinates) fields.Add(Field("Coordinates", FormatCoordinates(state.Position), true));
             if (state.HackerId != 0UL) fields.Add(Field("Hacker", state.HackerName + " (" + state.HackerId + ")", false));
 
@@ -428,6 +514,11 @@ namespace Oxide.Plugins
                     ["Error.NoPermission"] = "You do not have permission to use this command.",
                     ["Chat.Prefix"] = "<color=#F2A900>[Locked Crate]</color> ",
                     ["Player.Unknown"] = "Someone",
+                    ["Place.CargoShip"] = "Cargo Ship",
+                    ["Place.SmallOilRig"] = "Small Oil Rig",
+                    ["Place.LargeOilRig"] = "Large Oil Rig",
+                    ["Place.OilRig"] = "Oil Rig",
+                    ["Place.GhostShip"] = "Ghost Ship",
                     ["Hack.Started"] = "<color=#C4FF00>{0}</color> started hacking a locked crate at <color=#C4FF00>{1}</color>. It unlocks in {2}.",
                     ["Hack.Unlocked"] = "The locked crate at <color=#C4FF00>{0}</color> has unlocked.",
                     ["Hack.Unopened"] = "The locked crate at <color=#C4FF00>{0}</color> unlocked {1} minutes ago and nobody has opened it.",
