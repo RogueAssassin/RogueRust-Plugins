@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.1.0`  
+**Version:** `1.1.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.1.1:** Locker now asks RaidBases before opening a lock for an ally, so a raid base can never be opened through team or clan sharing, even if one were given an owner. No change for normal bases.
 - **1.1.0:** Auto close is now off until an admin turns it on (`Auto Close` > `Enabled`), and a new `Force Auto Close For Every Player` option closes every owned door whatever the player chose. Existing configs keep their current setting.
 - **1.0.0:** First release.
 

@@ -8,6 +8,7 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'scripts/release_gate.py'
+      - 'scripts/Check-RaidBaseSafety.ps1'
       - '.github/workflows/release-gate.yml'
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'scripts/release_gate.py'
+      - 'scripts/Check-RaidBaseSafety.ps1'
       - '.github/workflows/release-gate.yml'
   workflow_dispatch:
 
@@ -34,3 +36,6 @@ jobs:
           python-version: '3.12'
       - name: Validate plugin catalogue and documentation
         run: python scripts/release_gate.py
+      - name: Check that no plugin can open a raid base
+        shell: pwsh
+        run: ./scripts/Check-RaidBaseSafety.ps1

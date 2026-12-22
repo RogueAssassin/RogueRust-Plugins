@@ -2,7 +2,7 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.2.1`  
+**Version:** `1.2.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.83 or newer (4.4.84 on Carbon, for automatic permissions)
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.2.2:** Hammer upgrades are now refused with the form Rust currently sends (it includes the skin), as well as the older form. Nothing else changes. See "Getting in" under Features for everything that keeps a raid base sealed.
 - **1.2.1:** The plugin no longer listens to damage on the whole server while no raid base is standing. It subscribes when the first base spawns and stops when the last is gone. Nothing changes for players.
 - **1.2.0:** Every level now draws from eleven kinds of loot: guns, ammo, armor, clothing, resources, components, electrical, supplies, explosives (including timed explosives at higher levels), weapon attachments, and scrap with tech trash. Each item has a drop percentage, the guaranteed draws land in different boxes each time, and scrap is no longer blocked. Upgrading replaces the tiers and loot tables; the old config is kept as `.1.1.bak`.
 - **1.1.0:** Level 1 to 4 loot with guns, ammo, clothing and resources per tier, and stocked tool cupboards. Upgrading replaces the tiers and loot tables; the old config is kept as `.1.0.bak`. Guns, tools and clothing can drop skinned (RogueRustSkins), bases can take building skins and colours, and they can no longer be demolished, rotated or bulk-changed.
@@ -29,6 +30,7 @@
 - **No SAM sites** in any loot by default. Scrap is in the loot, in modest amounts.
 - **Map markers and chat notices** when a base appears, is cleaned out and goes.
 - **Tidy:** bases never decay, cannot be removed or upgraded, leave no loot behind when they go, and are not written to the save file.
+- **Getting in:** the doors are code-locked with a random code and the only way through is explosives or rockets. Team and clan sharing (Locker) never applies, because a raid base has no owner. Players cannot remove, pick up, upgrade, demolish or rotate its parts. The one exception is an admin: a vanished admin with `roguerustadminmenu.vanish.unlock` opens any lock on the server, and admin removal mode can remove parts. Both are admin tools, not player routes.
 
 | Tier | Spawn weight | Walls (outer / core) | Size | Turrets | Traps | Boxes | Prize chance | Boom chance |
 |---|---:|---|---|---:|---:|---:|---:|---:|

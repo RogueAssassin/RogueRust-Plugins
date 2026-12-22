@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.2.1")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.2.2")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.2.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 1);
+        private const string PluginVersion = "1.2.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -1165,6 +1165,12 @@ namespace Oxide.Plugins
         private object OnStructureUpgrade(BaseCombatEntity entity, BasePlayer player, BuildingGrade.Enum grade)
         {
             return Ours(entity) ? (object)false : null;
+        }
+
+        // Current Rust builds pass the skin as well, which is a different hook from the one above.
+        private object OnStructureUpgrade(BuildingBlock block, BasePlayer player, BuildingGrade.Enum grade, ulong skin)
+        {
+            return Ours(block) ? (object)false : null;
         }
 
         // Newly built blocks could otherwise be demolished or turned by whoever takes the cupboard.

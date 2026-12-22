@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.1.0")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.1.1")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.1.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
+        private const string PluginVersion = "1.1.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -365,7 +365,10 @@ namespace Oxide.Plugins
             // The cheap checks first: the owner's choice, then the team or clan, then the permission.
             if (!Read(ownerId).ShareLocks) return null;
             if (!Locks.AreAllies(player.userID, ownerId, _config.Sharing.Teams, _config.Sharing.Clans)) return null;
-            return HasUse(ownerId) ? (object)true : null;
+            if (!HasUse(ownerId)) return null;
+            // Raid bases are opened with explosives and nothing else. RaidBases answers this hook; the lock's
+            // owner is normally 0 there, so this only matters if a raid base is ever given an owner.
+            return Interface.CallHook("IsRaidBaseEntity", baseLock) != null ? null : (object)true;
         }
 
         private void OnEntitySpawned(BuildingPrivlidge cupboard)
