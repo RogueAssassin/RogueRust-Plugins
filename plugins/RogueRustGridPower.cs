@@ -10,13 +10,13 @@ using System.IO;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustGridPower", "RogueAssassin", "2.0.10")]
+    [Info("RogueRustGridPower", "RogueAssassin", "2.1.0")]
     [Description("RogueRust GridPower: automatic world streetlights plus output control for Rust's native power-grid access points.")]
     public sealed class RogueRustGridPower : RogueRustPlugin
     {
         #region Constants
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 10);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 0);
         private static readonly VersionNumber MinimumBackend = new VersionNumber(4, 4, 56);
 
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
@@ -384,6 +384,7 @@ namespace Oxide.Plugins
                 ["Command.NativeInspect"] = "{0}",
                 ["Command.NativePoles"] = "{0}",
                 ["Command.Debug"] = "GridPower debug markers drawn for 30 seconds within {0:0}m. AccessPoints={1} (wired {2}) | Streetlights={3}",
+                ["Command.Audit"] = "Street lamp audit | {0} | Red markers drawn: {1} (positions are in the server console).",
                 ["Command.Target"] = "Target inspector | Name={0} | Path={1} | Position={2}. Full hierarchy written to server console.",
                 ["Command.TargetNone"] = "No world object was found under your cursor within {0:0}m.",
                 ["Grid.StateChanged"] = "Public grid state changed to {0}."
@@ -773,6 +774,41 @@ namespace Oxide.Plugins
         }
 
         [RogueCommand(
+            "rrgrid.audit",
+            Aliases = new[] { "gridpower.audit" },
+            Description = "Scans the world for street lamps with no power pole beside them. Changes nothing; in game, marks them for 30 seconds.",
+            Usage = "rrgrid.audit",
+            Category = "GridPower",
+            Permission = PermissionAdmin,
+            AllowChat = true,
+            AllowConsole = true)]
+        private RogueCommandResult CommandAudit(RogueCommandContext context)
+        {
+            RogueCommandResult unavailable = CheckBackend();
+            if (unavailable != null)
+                return unavailable;
+
+            IReadOnlyList<UnityEngine.Vector3> withoutPole;
+            string summary = _gridPower.AuditStreetlights(out withoutPole);
+
+            BasePlayer player = context.NativePlayer;
+            int marked = 0;
+            for (int i = 0; i < withoutPole.Count; i++)
+            {
+                UnityEngine.Vector3 position = withoutPole[i];
+                DiagnosticPuts("[RogueRust/GridPower Audit] Lamp without a pole at " + Rogue.World.PositionToGrid(position) +
+                               " (" + (int)position.x + ", " + (int)position.z + ")");
+                if (player != null && marked < 50)
+                {
+                    DrawDebugMarker(player, position, UnityEngine.Color.red, "LAMP, NO POLE", 30f);
+                    marked++;
+                }
+            }
+
+            return RogueCommandResult.Ok(Localize("Command.Audit", player, summary, marked));
+        }
+
+        [RogueCommand(
             "rrgrid.target",
             Aliases = new[] { "gridpower.target", "rrgrid.cursor" },
             Description = "Inspects the exact world object under the admin cursor without modifying it.",
@@ -842,6 +878,7 @@ namespace Oxide.Plugins
                 "rrgrid.native.inspect - nearest access point details (in-game)\n" +
                 "rrgrid.native.poles [apply] - transformers on native poles (density, fill missing)\n" +
                 "rrgrid.debug - markers within 200m (in-game)\n" +
+                "rrgrid.audit - find street lamps with no power pole beside them\n" +
                 "rrgrid.target - inspect the object under your cursor (in-game)\n" +
                 "Chat: /rrgrid ... | F1/server/RCON: rrgrid....";
             return RogueCommandResult.Ok(help);

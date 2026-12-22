@@ -2,15 +2,16 @@
 
 > RogueRust-native GridPower controller for automatic world streetlights, deterministic density, diagnostics and player-facing grid events.
 
-**Version:** `2.0.10`  
+**Version:** `2.1.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
-**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
+**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.86 or newer
 
 [Plugin source](../plugins/RogueRustGridPower.cs) · [Back to plugin catalogue](../README.md)
 
 ## Recent Changes
 
+- **2.1.0:** Street lights follow the map version and are checked against real power poles. The saved light positions used to be reused whenever the seed and size matched, so a server keeping one seed across Rust updates put lights where poles had been the month before (100 of 102 on a test server). Lamps with no pole within 6 m are now dropped, a saved list that mostly fails is rebuilt from the world, and `rrgrid.audit` lists and marks any that remain. Needs RogueRust 4.4.86. Old reference files are deleted automatically.
 - **2.0.10:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerustgridpower.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
 - **2.0.9:** The ladder input hook now runs only while someone is holding a wooden ladder, instead of on every input tick for every player whenever ladders are enabled. With RogueRust 4.4.74 or later, the streetlight cache is tied to the map seed (or the custom map), so a wipe to a new seed at the same map size rebuilds it instead of reusing the old map's light positions.
 - **2.0.8:** The config file is updated in place: settings already in your file keep their values, and only settings new in this release are added. With RogueRust 4.4.71 or later no `.bak` copy is made, and the log lists the settings that were added. Lists in the file now always replace the built-in defaults when the config loads, so an entry you removed stays removed.
@@ -30,6 +31,7 @@
 - Wooden ladders can be placed on power poles.
 - GameTip notifications for night/dawn transitions.
 - Street light cache refresh on a timer, with a per-frame budget.
+- Street lamps are checked against real power poles, and the saved positions are tied to the map version.
 - Administrative status, refresh, apply, native-grid inspection and debug markers.
 - RogueRust shared GridPower backend integration.
 
@@ -53,6 +55,7 @@ All commands require `roguerustgridpower.admin` and also answer to a `gridpower.
 | `rrgrid.native.inspect` | Inspects the nearest native access point: saving flag, wired slots, current energy and maximum output. |
 | `rrgrid.native.poles [apply]` | Shows native pole transformer fitting. `apply` re-runs it, filling poles that are missing one. |
 | `rrgrid.debug` | Draws temporary admin-only markers for access points and streetlight fixtures within 200 m. |
+| `rrgrid.audit` | Scans the world for street lamps with no power pole beside them and changes nothing. In game it marks them in red for 30 seconds; positions are written to the server console. |
 | `rrgrid.target` | Inspects the world object under your cursor without modifying it. Alias: `rrgrid.cursor`. |
 
 ## Configuration

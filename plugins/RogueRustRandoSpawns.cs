@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.9")]
+    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.10")]
     [Description("RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.")]
     public sealed class RogueRustRandoSpawns : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.9";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 9);
+        private const string PluginVersion = "2.1.10";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 10);
         [PluginReference]
         private Plugin ZoneManager;
 
@@ -693,6 +693,8 @@ namespace Oxide.Plugins
         {
             public uint WorldSeed;
             public uint WorldSize;
+            // Size, seed and map version. The same seed gives a different map after a Rust update, so the seed alone is not enough.
+            public string MapId;
             public string PluginVersion = RogueRustRandoSpawns.PluginVersion;
             public Dictionary<string, List<CachedVector>> Biomes = new Dictionary<string, List<CachedVector>>(StringComparer.OrdinalIgnoreCase);
         }
@@ -716,6 +718,14 @@ namespace Oxide.Plugins
                 SpawnCache cache = LoadData(DataKey, () => new SpawnCache());
                 if (cache == null || cache.WorldSeed != global::World.Seed || cache.WorldSize != global::World.Size || cache.Biomes == null || cache.Biomes.Count == 0)
                     return false;
+
+                string mapId = World.MapId;
+                if (!string.IsNullOrEmpty(mapId) && !string.Equals(cache.MapId, mapId, StringComparison.Ordinal))
+                {
+                    LogInformation("Generation", "The saved spawn points are for a different version of this map (" +
+                        (string.IsNullOrEmpty(cache.MapId) ? "unversioned" : cache.MapId) + ", this map is " + mapId + "); generating new ones.");
+                    return false;
+                }
 
                 _spawnPoints.Clear();
                 foreach (KeyValuePair<string, List<CachedVector>> entry in cache.Biomes)
@@ -772,6 +782,7 @@ namespace Oxide.Plugins
             {
                 WorldSeed = global::World.Seed,
                 WorldSize = global::World.Size,
+                MapId = World.MapId,
                 PluginVersion = RogueRustRandoSpawns.PluginVersion
             };
 
