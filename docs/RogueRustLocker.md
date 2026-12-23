@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.1.1`  
+**Version:** `1.2.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.2.0:** Auto turrets no longer fire at your team or clan. A turret asks the plugin before it picks a player, and holds fire on the owner's allies when the owner shares cupboards (the same choice as tool cupboard sharing, so `/teamaccess off` turns it off). It does not change the turret's own authorised list. New setting: `Turrets Hold Fire On Team And Clan Members`.
 - **1.1.1:** Locker now asks RaidBases before opening a lock for an ally, so a raid base can never be opened through team or clan sharing, even if one were given an owner. No change for normal bases.
 - **1.1.0:** Auto close is now off until an admin turns it on (`Auto Close` > `Enabled`), and a new `Force Auto Close For Every Player` option closes every owned door whatever the player chose. Existing configs keep their current setting.
 - **1.0.0:** First release.
@@ -23,8 +24,9 @@
 - **Auto close:** doors you own close themselves a few seconds after someone opens them. Players pick the delay within your limits. One shared timer in the DLL handles every waiting door, and it only runs while a door is waiting.
 - **Team and clan locks:** anyone on the owner's Rust team or in their clan can open the owner's locked doors and boxes without the code. It is checked only when someone uses a locked entity.
 - **Team and clan cupboards:** allies are authorised on the owner's tool cupboards. When someone leaves or is kicked, only the entries this plugin added are removed, so anyone you authorised by hand stays.
+- **Turrets hold fire on allies:** your auto turrets do not shoot your team or clan members. The answer is kept for five seconds per player and turret owner, so a busy base costs little. Raid base turrets are not affected.
 - **Each player chooses:** every setting is per player, and players who never open the panel use your defaults.
-- **Light on the server:** it listens for placing a deployable, opening or closing a door and using a lock, never every entity spawn or every tick. The cupboards are scanned once at start, then kept current by spawn and kill hooks, with a full check about once a minute and straight after team changes.
+- **Light on the server:** it listens for placing a deployable, opening or closing a door, using a lock and a turret choosing a target (answers cached for five seconds), never every entity spawn or every tick. The cupboards are scanned once at start, then kept current by spawn and kill hooks, with a full check about once a minute and straight after team changes.
 
 ## Permissions
 

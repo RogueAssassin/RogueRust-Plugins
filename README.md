@@ -33,7 +33,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustRandoSpawns](docs/RogueRustRandoSpawns.md)** | `2.1.10` | Random respawns with biome weighting and topology/zone protection. | [Source](plugins/RogueRustRandoSpawns.cs) |
 | **[RogueRustRemovalTool](docs/RogueRustRemovalTool.md)** | `2.0.8` | RogueRust-native building and deployable removal tool. | [Source](plugins/RogueRustRemovalTool.cs) |
 | **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.4.1` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
-| **[RogueRustLocker](docs/RogueRustLocker.md)** | `1.1.1` | Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel. | [Source](plugins/RogueRustLocker.cs) |
+| **[RogueRustLocker](docs/RogueRustLocker.md)** | `1.2.0` | Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel. | [Source](plugins/RogueRustLocker.cs) |
 | **[RogueRustServerRestarter](docs/RogueRustServerRestarter.md)** | `2.1.8` | Safe scheduled restarts with chat/game-tip/GUI warnings. | [Source](plugins/RogueRustServerRestarter.cs) |
 | **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.12` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
 | **[RogueRustTurretLimitOverride](docs/RogueRustTurretLimitOverride.md)** | `2.1.10` | Configures Rust turret interference ConVars. | [Source](plugins/RogueRustTurretLimitOverride.cs) |

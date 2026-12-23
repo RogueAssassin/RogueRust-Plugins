@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.1.1")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.2.0")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.1.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 1);
+        private const string PluginVersion = "1.2.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -90,6 +90,7 @@ namespace Oxide.Plugins
             [JsonProperty("Share Tool Cupboard Authorisation", Order = 40)] public bool Cupboards = true;
             [JsonProperty("Locks Are Shared For New Players", Order = 50)] public bool DefaultLocks = true;
             [JsonProperty("Cupboards Are Shared For New Players", Order = 60)] public bool DefaultCupboards = true;
+            [JsonProperty("Turrets Hold Fire On Team And Clan Members (Follows The Player's Cupboard Choice)", Order = 45)] public bool Turrets = true;
             [JsonProperty("Seconds Between Full Cupboard Checks (15-600)", Order = 70)] public float CheckSeconds = 60f;
         }
 
@@ -369,6 +370,48 @@ namespace Oxide.Plugins
             // Raid bases are opened with explosives and nothing else. RaidBases answers this hook; the lock's
             // owner is normally 0 there, so this only matters if a raid base is ever given an owner.
             return Interface.CallHook("IsRaidBaseEntity", baseLock) != null ? null : (object)true;
+        }
+
+        // An auto turret has its own authorised list, which this plugin does not edit. Instead the turret is told to leave
+        // the owner's allies alone. Answers are kept for a few seconds, because a turret asks about the same player again and again.
+        private struct PairKey : IEquatable<PairKey>
+        {
+            public readonly ulong Owner;
+            public readonly ulong Player;
+            public PairKey(ulong owner, ulong player) { Owner = owner; Player = player; }
+            public bool Equals(PairKey other) { return Owner == other.Owner && Player == other.Player; }
+            public override bool Equals(object other) { return other is PairKey && Equals((PairKey)other); }
+            public override int GetHashCode() { return unchecked((int)(Owner * 397UL) ^ (int)Player ^ (int)(Player >> 32)); }
+        }
+
+        private struct Verdict
+        {
+            public bool Hold;
+            public float Until;
+        }
+
+        private readonly Dictionary<PairKey, Verdict> _turretVerdicts = new Dictionary<PairKey, Verdict>();
+
+        private object OnTurretTarget(AutoTurret turret, BaseCombatEntity target)
+        {
+            if (!_ready || !_config.Sharing.Turrets || turret == null) return null;
+            BasePlayer player = target as BasePlayer;
+            if (player == null || player.IsNpc) return null;
+            ulong ownerId = turret.OwnerID;
+            if (ownerId == 0UL || ownerId == player.userID) return null;
+
+            float now = Time.realtimeSinceStartup;
+            var key = new PairKey(ownerId, player.userID);
+            Verdict verdict;
+            if (!_turretVerdicts.TryGetValue(key, out verdict) || verdict.Until < now)
+            {
+                verdict.Hold = SharesCupboards(ownerId) &&
+                               Locks.AreAllies(player.userID, ownerId, _config.Sharing.Teams, _config.Sharing.Clans);
+                verdict.Until = now + 5f;
+                if (_turretVerdicts.Count >= 4096) _turretVerdicts.Clear();
+                _turretVerdicts[key] = verdict;
+            }
+            return verdict.Hold ? (object)false : null;
         }
 
         private void OnEntitySpawned(BuildingPrivlidge cupboard)
@@ -820,7 +863,7 @@ namespace Oxide.Plugins
                     ["Menu.AutoClose"] = "Auto close doors",
                     ["Menu.Delay"] = "Close after",
                     ["Menu.ShareLocks"] = "Team can open my locks",
-                    ["Menu.ShareCupboards"] = "Team can use my cupboards",
+                    ["Menu.ShareCupboards"] = "Team can use my cupboards, and my turrets hold fire",
                     ["Menu.Note"] = "Team means your Rust team or clan. Anyone you authorise by hand stays authorised.",
                     ["Menu.On"] = "ON",
                     ["Menu.Off"] = "OFF",
@@ -833,7 +876,7 @@ namespace Oxide.Plugins
                     ["Code.Invalid"] = "A code is four digits, for example 1234.",
                     ["Close.On"] = "Your doors close {0:0.#} seconds after they are opened.",
                     ["Close.Off"] = "Auto close is off.",
-                    ["Share.On"] = "Your team and clan can open your locks and use your tool cupboards.",
+                    ["Share.On"] = "Your team and clan can open your locks and use your tool cupboards, and your turrets will not fire at them.",
                     ["Share.Off"] = "Sharing is off. Only people you authorise yourself have access.",
                     ["Usage.Lock"] = "Use /autolock on, /autolock off or /autolock code 1234.",
                     ["Usage.Close"] = "Use /autoclose on, /autoclose off or /autoclose 10.",
