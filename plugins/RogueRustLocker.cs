@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.2.0")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.2.1")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.2.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
+        private const string PluginVersion = "1.2.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -825,6 +825,55 @@ namespace Oxide.Plugins
             Save();
             QueueReconcile();
             return RogueCommandResult.Ok(_config.Prefix + Message(on ? "Share.On" : "Share.Off", player));
+        }
+
+        // Admin tool: says why the lock being looked at does or does not open for the admin through team or clan sharing.
+        [RogueCommand("lockwhy", Description = "Admin: explains why the lock you are looking at does or does not open for you.",
+            Usage = "/lockwhy", Category = "Administration", CooldownSeconds = 1.0, AllowChat = true, AllowConsole = false)]
+        private RogueCommandResult LockWhyCommand(RogueCommandContext context, string[] args)
+        {
+            BasePlayer player = context.NativePlayer;
+            if (player == null) return RogueCommandResult.Fail("This command can only be used in game.");
+            if (!player.IsAdmin) return RogueCommandResult.Fail("Admins only.");
+            if (!_ready) return RogueCommandResult.Fail(Message("Error.NotReady", player));
+
+            RaycastHit hit;
+            if (!Physics.Raycast(player.eyes.HeadRay(), out hit, 6f, LayerMask.GetMask("Construction", "Deployed")))
+                return RogueCommandResult.Fail("Look at a locked door or box, within 6 metres.");
+            BaseEntity entity = hit.GetEntity();
+            BaseLock baseLock = entity as BaseLock ?? (entity != null ? entity.GetSlot(BaseEntity.Slot.Lock) as BaseLock : null);
+            if (baseLock == null) return RogueCommandResult.Fail("That has no lock.");
+
+            ulong ownerId = baseLock.OwnerID;
+            string source = "the lock";
+            if (ownerId == 0UL)
+            {
+                BaseEntity parent = baseLock.GetParentEntity();
+                if (parent != null) { ownerId = parent.OwnerID; source = "the thing it is fitted to"; }
+            }
+            var text = new System.Text.StringBuilder();
+            text.AppendLine(baseLock.ShortPrefabName + " on " + (baseLock.GetParentEntity() != null ? baseLock.GetParentEntity().ShortPrefabName : "nothing"));
+            if (ownerId == 0UL) return RogueCommandResult.Ok(text + "Nobody is recorded as its owner, so team and clan sharing cannot apply. This is why it asks for the code.");
+
+            BasePlayer owner = BasePlayer.FindAwakeOrSleeping(ownerId.ToString(CultureInfo.InvariantCulture));
+            text.AppendLine("Owner (from " + source + "): " + (owner != null ? owner.displayName : "unknown") + " " + ownerId + (owner != null && owner.IsConnected ? ", online" : ", offline"));
+            if (ownerId == player.userID) return RogueCommandResult.Ok(text + "You are the owner. Team and clan sharing is not used for your own lock; the lock lets you in by its own code list.");
+
+            bool pluginOn = _config.Sharing.Locks;
+            bool ownerShares = Read(ownerId).ShareLocks;
+            bool team = Locks.AreAllies(player.userID, ownerId, true, false);
+            long ownerClan = ClanOf(ownerId);
+            bool clan = Locks.AreAllies(player.userID, ownerId, false, true);
+            bool ownerUses = HasUse(ownerId);
+            text.AppendLine("Sharing locks is on in the config: " + (pluginOn ? "yes" : "NO"));
+            text.AppendLine("Owner shares locks (/teamaccess): " + (ownerShares ? "yes" : "NO"));
+            text.AppendLine("Config shares with teams: " + (_config.Sharing.Teams ? "yes" : "NO") + ", you are on the owner's team: " + (team ? "yes" : "no"));
+            text.AppendLine("Config shares with clans: " + (_config.Sharing.Clans ? "yes" : "NO") + ", your clan " + player.clanId + ", owner's clan " + ownerClan + ": " + (clan ? "same clan" : "not the same clan"));
+            text.AppendLine("Owner has roguerustlocker.use: " + (ownerUses ? "yes" : "NO"));
+            bool allied = Locks.AreAllies(player.userID, ownerId, _config.Sharing.Teams, _config.Sharing.Clans);
+            bool opens = pluginOn && ownerShares && allied && ownerUses && Interface.CallHook("IsRaidBaseEntity", baseLock) == null;
+            text.Append(opens ? "Result: this lock should open for you without the code." : "Result: this lock will ask for the code, for the reason marked above.");
+            return RogueCommandResult.Ok(text.ToString());
         }
 
         // "on", "off", or nothing to flip the current value.
