@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.4.0`  
+**Version:** `1.4.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.4.1:** Follows the recycler plugin's new name, RogueRustDeployableItems.
 - **1.4.0:** Adds Locker to the Features tab, and `/locker`, `/autolock`, `/autoclose` and `/teamaccess` to the command list. The Features tab and both command lists are now sorted A to Z (commands by name, features by title).
 - **1.3.0:** Adds Raid Bases to the Features tab and `/raidbase` to the command list.
 - **1.2.0:** New **Features** tab describing each mod on the server, listing only the loaded ones. The default information page now introduces the custom RogueRust server DLL; a page you have edited is left as it is. Adds `/recycler` to the command list.

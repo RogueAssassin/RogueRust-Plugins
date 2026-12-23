@@ -29,7 +29,7 @@ $repositoryUrl = 'https://github.com/RogueAssassin/RogueRust-Plugins'
 # Categories and the plugins inside them are both shown A to Z.
 $categories = [ordered]@{
     'Administration'          = @{ Blurb = 'Staff tools and the upkeep of the server.'; Plugins = @('RogueRustAdminMenu', 'RogueRustServerRestarter') }
-    'Building and base'       = @{ Blurb = 'Build, defend, lock and manage a base.'; Plugins = @('RogueRustBuildingManager', 'RogueRustDeployableRecycler', 'RogueRustFurnaceSplitter', 'RogueRustLocker', 'RogueRustRemovalTool') }
+    'Building and base'       = @{ Blurb = 'Build, defend, lock and manage a base.'; Plugins = @('RogueRustBuildingManager', 'RogueRustDeployableItems', 'RogueRustFurnaceSplitter', 'RogueRustLocker', 'RogueRustRemovalTool') }
     'Information and chat'    = @{ Blurb = 'What players read and see in game.'; Plugins = @('RogueRustCustomPlayerMessages', 'RogueRustDeathNotes', 'RogueRustServerInfo') }
     'Players and progression' = @{ Blurb = 'Skins, blueprints, crafting and where players spawn.'; Plugins = @('RogueRustBlueprintManager', 'RogueRustCraftingController', 'RogueRustRandoSpawns', 'RogueRustSkins') }
     'Server tuning'           = @{ Blurb = 'Limits and optimisations that keep the server steady.'; Plugins = @('RogueRustFuelStackOptimizer', 'RogueRustTurretLimitOverride') }

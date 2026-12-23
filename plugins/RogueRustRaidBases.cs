@@ -11,45 +11,19 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.2.2")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.5.1")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.2.2";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 2);
-        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
+        private const string PluginVersion = "1.5.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 1);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 87);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustraidbases.admin";
 
-        private const string FoundationPrefab = "assets/prefabs/building core/foundation/foundation.prefab";
-        private const string WallPrefab = "assets/prefabs/building core/wall/wall.prefab";
-        private const string DoorwayPrefab = "assets/prefabs/building core/wall.doorway/wall.doorway.prefab";
-        private const string FloorPrefab = "assets/prefabs/building core/floor/floor.prefab";
-        private const string CupboardPrefab = "assets/prefabs/deployable/tool cupboard/cupboard.tool.deployed.prefab";
-        private const string BoxPrefab = "assets/prefabs/deployable/large wood storage/box.wooden.large.prefab";
-        private const string WoodDoorPrefab = "assets/prefabs/building/door.hinged/door.hinged.wood.prefab";
-        private const string MetalDoorPrefab = "assets/prefabs/building/door.hinged/door.hinged.metal.prefab";
-        private const string ArmouredDoorPrefab = "assets/prefabs/building/door.hinged/door.hinged.toptier.prefab";
-        private const string CodeLockPrefab = "assets/prefabs/locks/keypad/lock.code.prefab";
-        private const string TurretPrefab = "assets/prefabs/npc/autoturret/autoturret_deployed.prefab";
-        private const string TrapPrefab = "assets/prefabs/deployable/single shot trap/guntrap.deployed.prefab";
         private const string RadiusMarkerPrefab = "assets/prefabs/tools/map/genericradiusmarker.prefab";
         private const string LabelMarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
-
-        private const float Cell = 3f;
-        private const float WallHeight = 3f;
-
-        // Outward direction of each side (north, east, south, west) and the turn a wall needs to face it.
-        private static readonly Vector3[] Sides = { new Vector3(0f, 0f, 1f), new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, -1f), new Vector3(-1f, 0f, 0f) };
-        private static readonly float[] SideYaw = { 270f, 0f, 90f, 180f };
-
-        private const int BlockedTopology =
-            TerrainTopology.OCEAN | TerrainTopology.OFFSHORE | TerrainTopology.LAKE | TerrainTopology.RIVER |
-            TerrainTopology.CLIFF | TerrainTopology.CLIFFSIDE | TerrainTopology.MONUMENT | TerrainTopology.BUILDING |
-            TerrainTopology.ROAD | TerrainTopology.RAIL;
-
-        [PluginReference] private Plugin RogueRustSkins;
 
         private Configuration _config;
         private readonly List<Base> _bases = new List<Base>();
@@ -72,6 +46,9 @@ namespace Oxide.Plugins
             public bool Built;
             public bool Looted;
             public StorageContainer Cupboard;
+            public string Variant = string.Empty;
+            public string Shape = string.Empty;
+            public StructureBuild Build;
             public readonly List<BaseEntity> Spawned = new List<BaseEntity>();
             public readonly List<StorageContainer> CoreBoxes = new List<StorageContainer>();
             public readonly List<StorageContainer> Boxes = new List<StorageContainer>();
@@ -85,9 +62,13 @@ namespace Oxide.Plugins
             [JsonProperty("Schedule", Order = 20)] public ScheduleSettings Schedule = new ScheduleSettings();
             [JsonProperty("Location", Order = 30)] public LocationSettings Location = new LocationSettings();
             [JsonProperty("Tiers", Order = 40)] public List<Tier> Tiers = DefaultTiers();
-            [JsonProperty("Loot Tables", Order = 50)] public Dictionary<string, List<LootEntry>> Tables = DefaultTables();
-            [JsonProperty("Items Never Placed In Loot", Order = 60)]
-            public List<string> Blocked = new List<string> { "samsite", "ammo.rocket.sam", "ammo.rocket.mlrs" };
+            [JsonProperty("Loot Table Overrides (A Table Here Replaces The Built-In One Of The Same Name)", Order = 50)]
+            public Dictionary<string, List<LootEntry>> Overrides = new Dictionary<string, List<LootEntry>>();
+            [JsonProperty("Items Never Placed In Loot (Short Names, * Matches Anything, Added To The Shared RogueRust Blocklist)", Order = 60)]
+            public List<string> Blocked = new List<string>();
+            // Before 1.5.0 every table was kept in this file. They are read once, and only the ones that were edited are kept as overrides.
+            [JsonProperty("Loot Tables", Order = 70)] public Dictionary<string, List<LootEntry>> Legacy;
+            public bool ShouldSerializeLegacy() { return false; }
             [JsonProperty("Version (DO NOT CHANGE)", Order = int.MaxValue)] public VersionNumber Version = CurrentVersion;
         }
 
@@ -116,7 +97,10 @@ namespace Oxide.Plugins
             [JsonProperty("Keep This Far From Player Bases (Metres)")] public float FromBases = 50f;
             [JsonProperty("Keep This Far From Players (Metres)")] public float FromPlayers = 80f;
             [JsonProperty("Keep This Far From The Map Edge (Metres)")] public float FromEdge = 200f;
-            [JsonProperty("Largest Height Difference Under A Base (Metres)")] public float Flatness = 1.5f;
+            [JsonProperty("Largest Height Difference Under A Flat Base (Metres)")] public float Flatness = 1.5f;
+            [JsonProperty("Build In Terraces On Sloping Ground")] public bool Terraces = true;
+            [JsonProperty("Largest Height Difference Under A Terraced Base (Metres)")] public float TerraceHeight = 3.5f;
+            [JsonProperty("Terrace Step (Metres, Ground Is Followed In Steps Of This Size)")] public float TerraceStep = 1f;
         }
 
         private sealed class Tier
@@ -124,18 +108,19 @@ namespace Oxide.Plugins
             [JsonProperty("Name")] public string Name = string.Empty;
             [JsonProperty("Spawn Weight (Higher = More Common)")] public float Weight = 1f;
             [JsonProperty("Map Colour (Hex)")] public string Colour = "#4CAF50";
-            [JsonProperty("Wall Rings (2 = 3x3 Base, 3 = 5x5 Base)")] public int Rings = 2;
+            [JsonProperty("Wall Rings (2 = 3x3 Base, 3 = 5x5, 4 = 7x7, 5 = 9x9)")] public int Rings = 2;
             [JsonProperty("Outer Walls (Wood, Stone, Metal, TopTier)")] public string OuterGrade = "Stone";
             [JsonProperty("Core Walls (Wood, Stone, Metal, TopTier)")] public string CoreGrade = "Stone";
             [JsonProperty("Outer Doors (Wood, Metal, Armoured)")] public string OuterDoor = "Metal";
             [JsonProperty("Core Door (Wood, Metal, Armoured)")] public string CoreDoor = "Metal";
-            [JsonProperty("Roof Turrets (0-4)")] public int Turrets = 0;
+            [JsonProperty("Roof Turrets (0-8)")] public int Turrets = 0;
             [JsonProperty("Turret Weapon")] public string TurretWeapon = "pistol.semiauto";
             [JsonProperty("Turret Ammunition")] public string TurretAmmo = "ammo.pistol";
             [JsonProperty("Turret Ammunition Amount")] public int TurretRounds = 60;
-            [JsonProperty("Shotgun Traps (0-4)")] public int Traps = 0;
+            [JsonProperty("Shotgun Traps (0-8)")] public int Traps = 0;
+            [JsonProperty("Storeys (1-3, Upper Storeys Are Sealed And Hold Turrets And Boxes)")] public int Storeys = 1;
             [JsonProperty("Core Boxes (1-4)")] public int CoreBoxes = 2;
-            [JsonProperty("Outer Boxes (0-4)")] public int OuterBoxes = 1;
+            [JsonProperty("Outer Boxes (0-8)")] public int OuterBoxes = 1;
             [JsonProperty("Items In Each Box")] public int Rolls = 5;
             [JsonProperty("Loot Amount Multiplier")] public float Amount = 1f;
             [JsonProperty("Building Skin ID (0 = Plain)")] public ulong BuildingSkin = 0UL;
@@ -147,22 +132,95 @@ namespace Oxide.Plugins
             [JsonProperty("Prize Items")] public int PrizeItems = 1;
             [JsonProperty("Boom Table")] public string BoomTable = "Boom";
             [JsonProperty("Boom Chance Per Base (Percent)")] public float BoomChance = 0f;
+            [JsonProperty("Variants (One Is Picked For Each Base, Players Are Not Told Which)")] public List<Variant> Variants = new List<Variant>();
+
+            // The settings one base is built from: this tier with a variant's changes on top.
+            public Tier Copy()
+            {
+                var copy = (Tier)MemberwiseClone();
+                copy.Mix = new Dictionary<string, float>(Mix);
+                return copy;
+            }
         }
 
-        private sealed class LootEntry
+        // A way of building a tier. Only what is set here changes; everything else comes from the tier.
+        private sealed class Variant
         {
-            [JsonProperty("Item")] public string Item = string.Empty;
-            [JsonProperty("Minimum")] public int Minimum = 1;
-            [JsonProperty("Maximum")] public int Maximum = 1;
-            [JsonProperty("Weight")] public float Weight = 1f;
-            [JsonProperty("Skin IDs (Optional, One Is Picked)")] public List<ulong> Skins = new List<ulong>();
+            [JsonProperty("Name")] public string Name = "Standard";
+            [JsonProperty("Spawn Weight (Higher = More Common)")] public float Weight = 1f;
+            [JsonProperty("Sizes (3x3, 5x5, 7x7 Or 9x9 To Weight, Empty = The Tier's Size)")] public Dictionary<string, float> Sizes = new Dictionary<string, float>();
+            [JsonProperty("Layouts (Name To Weight, Empty = Any)")] public Dictionary<string, float> Layouts = new Dictionary<string, float>();
+            [JsonProperty("Roof Turrets (-1 = Same As Tier)")] public int Turrets = -1;
+            [JsonProperty("Shotgun Traps (-1 = Same As Tier)")] public int Traps = -1;
+            [JsonProperty("Storeys (-1 = Same As Tier)")] public int Storeys = -1;
+            [JsonProperty("Core Boxes (-1 = Same As Tier)")] public int CoreBoxes = -1;
+            [JsonProperty("Outer Boxes (-1 = Same As Tier)")] public int OuterBoxes = -1;
+            [JsonProperty("Outer Walls (Empty = Same As Tier)")] public string OuterGrade = string.Empty;
+            [JsonProperty("Core Walls (Empty = Same As Tier)")] public string CoreGrade = string.Empty;
+            [JsonProperty("Outer Doors (Empty = Same As Tier)")] public string OuterDoor = string.Empty;
+            [JsonProperty("Core Door (Empty = Same As Tier)")] public string CoreDoor = string.Empty;
+            [JsonProperty("Loot Amount Multiplier (Times The Tier's)")] public float Amount = 1f;
+            [JsonProperty("Prize Chance Change (Percent Points)")] public float PrizeChance = 0f;
+            [JsonProperty("Loot Mix Multipliers (End Of Table Name To Multiplier)")] public Dictionary<string, float> MixMultipliers = new Dictionary<string, float>();
         }
 
-        private static LootEntry L(string item, int minimum, int maximum, float weight)
+        private static Dictionary<string, float> Weights(params object[] pairs)
         {
-            return new LootEntry { Item = item, Minimum = minimum, Maximum = maximum, Weight = weight };
+            var result = new Dictionary<string, float>();
+            for (int i = 0; i + 1 < pairs.Length; i += 2) result[(string)pairs[i]] = Convert.ToSingle(pairs[i + 1], CultureInfo.InvariantCulture);
+            return result;
         }
 
+        private static List<Variant> DefaultVariants(string tier)
+        {
+            switch ((tier ?? string.Empty).ToLowerInvariant())
+            {
+                case "easy":
+                    return new List<Variant>
+                    {
+                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 55f, "5x5", 45f),
+                            Layouts = Weights("Square ring", 30f, "Cross", 20f, "L-shape", 20f, "Diagonal", 15f, "Courtyard", 15f) },
+                        new Variant { Name = "Trapper", Weight = 25f, Sizes = Weights("3x3", 40f, "5x5", 60f), Traps = 3, OuterBoxes = 2,
+                            Layouts = Weights("Square ring", 20f, "L-shape", 30f, "T-shape", 25f, "Courtyard", 25f) },
+                        new Variant { Name = "Stash", Weight = 25f, Sizes = Weights("3x3", 50f, "5x5", 50f), CoreBoxes = 3,
+                            MixMultipliers = Weights("Resources", 2f, "Components", 1.5f),
+                            Layouts = Weights("Cross", 30f, "Fat cross", 30f, "Octagon", 20f, "Diamond", 20f) }
+                    };
+                case "medium":
+                    return new List<Variant>
+                    {
+                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 30f, "5x5", 55f, "7x7", 15f),
+                            Layouts = Weights("Square ring", 20f, "Cross", 15f, "Fat cross", 15f, "L-shape", 15f, "T-shape", 15f, "Octagon", 10f, "Courtyard", 10f) },
+                        new Variant { Name = "Fortress", Weight = 25f, Sizes = Weights("5x5", 70f, "7x7", 30f), Turrets = 2, Traps = 1, Storeys = 2,
+                            Layouts = Weights("Square ring", 25f, "Octagon", 25f, "Courtyard", 30f, "H-shape", 20f) },
+                        new Variant { Name = "Armoury", Weight = 25f, Sizes = Weights("3x3", 25f, "5x5", 60f, "7x7", 15f), PrizeChance = 5f,
+                            MixMultipliers = Weights("Guns", 2f, "Ammo", 2f, "Attachments", 2f),
+                            Layouts = Weights("Cross", 25f, "L-shape", 25f, "T-shape", 25f, "Diamond", 25f) }
+                    };
+                case "hard":
+                    return new List<Variant>
+                    {
+                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("5x5", 40f, "7x7", 45f, "9x9", 15f) },
+                        new Variant { Name = "Bunker", Weight = 25f, Sizes = Weights("5x5", 35f, "7x7", 50f, "9x9", 15f), OuterGrade = "Metal", Turrets = 3, Storeys = 2,
+                            Layouts = Weights("Square ring", 25f, "Octagon", 30f, "Courtyard", 25f, "H-shape", 20f) },
+                        new Variant { Name = "Vault", Weight = 25f, Sizes = Weights("5x5", 40f, "7x7", 60f), CoreBoxes = 4, Traps = 4, Storeys = 2, PrizeChance = 15f,
+                            MixMultipliers = Weights("Components", 1.5f, "Electrical", 1.5f),
+                            Layouts = Weights("Cross", 20f, "Fat cross", 25f, "L-shape", 20f, "T-shape", 20f, "Diamond", 15f) }
+                    };
+                case "expert":
+                    return new List<Variant>
+                    {
+                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("5x5", 20f, "7x7", 50f, "9x9", 30f), Storeys = 2 },
+                        new Variant { Name = "Warchest", Weight = 25f, Sizes = Weights("7x7", 55f, "9x9", 45f), Turrets = 3, Storeys = 3,
+                            MixMultipliers = Weights("Explosives", 2f, "Resources", 1.5f),
+                            Layouts = Weights("Octagon", 30f, "Courtyard", 30f, "H-shape", 20f, "Fat cross", 20f) },
+                        new Variant { Name = "Gauntlet", Weight = 25f, Sizes = Weights("5x5", 30f, "7x7", 50f, "9x9", 20f), Traps = 4, OuterBoxes = 2, CoreBoxes = 3, Storeys = 2, PrizeChance = 10f,
+                            Layouts = Weights("Cross", 25f, "L-shape", 25f, "T-shape", 20f, "Diagonal", 15f, "Courtyard", 15f) }
+                    };
+                default:
+                    return new List<Variant> { new Variant { Name = "Standard", Weight = 1f } };
+            }
+        }
         // Every level draws from the same eleven kinds of loot. Higher levels lean towards explosives and attachments.
         private static Dictionary<string, float> Mix(string level, float explosives, float attachments)
         {
@@ -184,7 +242,7 @@ namespace Oxide.Plugins
 
         private static List<Tier> DefaultTiers()
         {
-            return new List<Tier>
+            var tiers = new List<Tier>
             {
                 new Tier { Name = "Easy", Weight = 45f, Colour = "#4CAF50", Rings = 2, OuterGrade = "Wood", CoreGrade = "Stone",
                     OuterDoor = "Wood", CoreDoor = "Metal", Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 5,
@@ -204,261 +262,8 @@ namespace Oxide.Plugins
                     Cupboard = Stock(8000, 10000, 6000, 150),
                     PrizeTable = "Prize Elite", PrizeChance = 75f, PrizeItems = 2, BoomTable = "Boom Elite", BoomChance = 25f }
             };
-        }
-
-        private static Dictionary<string, List<LootEntry>> DefaultTables()
-        {
-            return new Dictionary<string, List<LootEntry>>
-            {
-                ["Lvl1 Guns"] = new List<LootEntry>
-                {
-                    L("bow.hunting", 1, 1, 12f), L("crossbow", 1, 1, 8f), L("pistol.eoka", 1, 1, 10f), L("pistol.nailgun", 1, 1, 8f),
-                    L("shotgun.waterpipe", 1, 1, 8f), L("pistol.revolver", 1, 1, 6f)
-                },
-                ["Lvl1 Ammo"] = new List<LootEntry>
-                {
-                    L("arrow.wooden", 12, 32, 12f), L("ammo.handmade.shell", 8, 20, 10f), L("ammo.nailgun.nails", 12, 32, 8f),
-                    L("ammo.pistol", 20, 60, 8f)
-                },
-                ["Lvl1 Armor"] = new List<LootEntry>
-                {
-                    L("wood.armor.jacket", 1, 1, 10f), L("wood.armor.pants", 1, 1, 10f), L("wood.armor.helmet", 1, 1, 8f),
-                    L("bucket.helmet", 1, 1, 8f), L("attire.hide.vest", 1, 1, 6f), L("attire.hide.pants", 1, 1, 6f),
-                    L("attire.hide.boots", 1, 1, 6f)
-                },
-                ["Lvl1 Clothing"] = new List<LootEntry>
-                {
-                    L("burlap.shirt", 1, 1, 10f), L("burlap.trousers", 1, 1, 10f), L("burlap.shoes", 1, 1, 8f), L("burlap.headwrap", 1, 1, 8f),
-                    L("burlap.gloves", 1, 1, 6f), L("tshirt", 1, 1, 6f), L("hat.beenie", 1, 1, 4f)
-                },
-                ["Lvl1 Resources"] = new List<LootEntry>
-                {
-                    L("wood", 500, 1000, 20f), L("stones", 400, 900, 20f), L("metal.fragments", 150, 400, 12f), L("cloth", 40, 100, 12f),
-                    L("leather", 30, 80, 8f), L("lowgradefuel", 30, 80, 10f)
-                },
-                ["Lvl1 Components"] = new List<LootEntry>
-                {
-                    L("rope", 2, 5, 10f), L("sewingkit", 2, 4, 8f), L("metalpipe", 2, 5, 8f), L("roadsigns", 2, 4, 8f), L("metalblade", 2, 5, 8f)
-                },
-                ["Lvl1 Electrical"] = new List<LootEntry>
-                {
-                    L("electric.switch", 1, 3, 10f), L("electric.splitter", 1, 3, 8f), L("electrical.branch", 1, 4, 8f),
-                    L("electric.battery.rechargable.small", 1, 2, 6f), L("electric.timer", 1, 2, 5f)
-                },
-                ["Lvl1 Supplies"] = new List<LootEntry>
-                {
-                    L("bandage", 3, 6, 12f), L("syringe.medical", 2, 5, 8f), L("apple", 2, 5, 5f), L("hatchet", 1, 1, 5f), L("pickaxe", 1, 1, 5f)
-                },
-                ["Lvl1 Explosives"] = new List<LootEntry>
-                {
-                    L("charcoal", 50, 150, 14f), L("gunpowder", 20, 60, 12f), L("sulfur", 20, 60, 10f), L("lowgradefuel", 20, 50, 6f),
-                    L("grenade.beancan", 1, 1, 5f)
-                },
-                ["Lvl1 Attachments"] = new List<LootEntry>
-                {
-                    L("weapon.mod.flashlight", 1, 1, 10f), L("weapon.mod.simplesight", 1, 1, 10f), L("weapon.mod.lasersight", 1, 1, 6f),
-                    L("weapon.mod.muzzlebrake", 1, 1, 4f)
-                },
-                ["Lvl1 Scrap"] = new List<LootEntry>
-                {
-                    L("scrap", 10, 30, 20f), L("techparts", 1, 2, 6f)
-                },
-
-                ["Lvl2 Guns"] = new List<LootEntry>
-                {
-                    L("pistol.revolver", 1, 1, 10f), L("pistol.semiauto", 1, 1, 8f), L("shotgun.double", 1, 1, 8f),
-                    L("shotgun.pump", 1, 1, 6f), L("smg.2", 1, 1, 5f), L("crossbow", 1, 1, 6f)
-                },
-                ["Lvl2 Ammo"] = new List<LootEntry>
-                {
-                    L("ammo.pistol", 20, 60, 14f), L("ammo.shotgun", 8, 20, 10f), L("ammo.handmade.shell", 8, 20, 6f),
-                    L("arrow.wooden", 12, 32, 6f), L("ammo.rifle", 20, 60, 6f)
-                },
-                ["Lvl2 Armor"] = new List<LootEntry>
-                {
-                    L("coffeecan.helmet", 1, 1, 10f), L("roadsign.jacket", 1, 1, 10f), L("roadsign.kilt", 1, 1, 10f),
-                    L("roadsign.gloves", 1, 1, 8f), L("wood.armor.jacket", 1, 1, 4f), L("bone.armor.suit", 1, 1, 3f),
-                    L("hazmatsuit", 1, 1, 4f)
-                },
-                ["Lvl2 Clothing"] = new List<LootEntry>
-                {
-                    L("hoodie", 1, 1, 10f), L("pants", 1, 1, 10f), L("shoes.boots", 1, 1, 8f), L("tshirt", 1, 1, 6f),
-                    L("hat.boonie", 1, 1, 5f), L("sunglasses", 1, 1, 4f)
-                },
-                ["Lvl2 Resources"] = new List<LootEntry>
-                {
-                    L("wood", 500, 1000, 16f), L("stones", 400, 900, 16f), L("metal.fragments", 150, 400, 18f), L("metal.refined", 5, 15, 6f),
-                    L("cloth", 40, 100, 10f), L("lowgradefuel", 30, 80, 10f), L("sulfur", 100, 300, 8f)
-                },
-                ["Lvl2 Components"] = new List<LootEntry>
-                {
-                    L("gears", 2, 5, 10f), L("metalpipe", 2, 5, 10f), L("metalspring", 1, 3, 8f), L("roadsigns", 2, 4, 8f),
-                    L("sheetmetal", 2, 4, 8f), L("tarp", 1, 3, 8f), L("semibody", 1, 2, 5f)
-                },
-                ["Lvl2 Electrical"] = new List<LootEntry>
-                {
-                    L("electric.solarpanel.large", 1, 2, 8f), L("electric.battery.rechargable.medium", 1, 1, 6f),
-                    L("electrical.combiner", 1, 3, 8f), L("electric.doorcontroller", 1, 2, 8f), L("electric.hbhfsensor", 1, 2, 6f),
-                    L("electric.sirenlight", 1, 2, 4f)
-                },
-                ["Lvl2 Supplies"] = new List<LootEntry>
-                {
-                    L("syringe.medical", 2, 5, 14f), L("largemedkit", 1, 2, 6f), L("ladder.wooden.wall", 1, 2, 4f), L("supply.signal", 1, 1, 1f)
-                },
-                ["Lvl2 Explosives"] = new List<LootEntry>
-                {
-                    L("gunpowder", 40, 120, 14f), L("sulfur", 50, 150, 12f), L("charcoal", 100, 250, 10f), L("grenade.beancan", 1, 2, 8f),
-                    L("explosive.satchel", 1, 1, 4f), L("explosives", 2, 6, 4f), L("explosive.timed", 1, 1, 1f)
-                },
-                ["Lvl2 Attachments"] = new List<LootEntry>
-                {
-                    L("weapon.mod.flashlight", 1, 1, 8f), L("weapon.mod.simplesight", 1, 1, 8f), L("weapon.mod.lasersight", 1, 1, 8f),
-                    L("weapon.mod.muzzlebrake", 1, 1, 8f), L("weapon.mod.muzzleboost", 1, 1, 6f), L("weapon.mod.holosight", 1, 1, 6f),
-                    L("weapon.mod.small.scope", 1, 1, 4f)
-                },
-                ["Lvl2 Scrap"] = new List<LootEntry>
-                {
-                    L("scrap", 20, 60, 20f), L("techparts", 1, 3, 10f)
-                },
-
-                ["Lvl3 Guns"] = new List<LootEntry>
-                {
-                    L("smg.thompson", 1, 1, 10f), L("smg.2", 1, 1, 8f), L("smg.mp5", 1, 1, 6f), L("rifle.semiauto", 1, 1, 8f),
-                    L("shotgun.pump", 1, 1, 6f), L("pistol.python", 1, 1, 6f), L("rifle.ak", 1, 1, 2f)
-                },
-                ["Lvl3 Ammo"] = new List<LootEntry>
-                {
-                    L("ammo.pistol", 20, 60, 12f), L("ammo.rifle", 20, 60, 14f), L("ammo.shotgun.slug", 8, 20, 6f),
-                    L("ammo.pistol.hv", 20, 60, 5f), L("ammo.rifle.hv", 20, 60, 4f)
-                },
-                ["Lvl3 Armor"] = new List<LootEntry>
-                {
-                    L("metal.facemask", 1, 1, 10f), L("metal.plate.torso", 1, 1, 10f), L("riot.helmet", 1, 1, 8f),
-                    L("roadsign.jacket", 1, 1, 6f), L("roadsign.kilt", 1, 1, 6f), L("coffeecan.helmet", 1, 1, 5f),
-                    L("hazmatsuit", 1, 1, 6f), L("heavy.plate.helmet", 1, 1, 1f), L("heavy.plate.jacket", 1, 1, 1f),
-                    L("heavy.plate.pants", 1, 1, 1f)
-                },
-                ["Lvl3 Clothing"] = new List<LootEntry>
-                {
-                    L("jacket", 1, 1, 8f), L("hoodie", 1, 1, 8f), L("pants", 1, 1, 8f), L("shoes.boots", 1, 1, 8f),
-                    L("tactical.gloves", 1, 1, 6f), L("hat.cap", 1, 1, 4f)
-                },
-                ["Lvl3 Resources"] = new List<LootEntry>
-                {
-                    L("metal.fragments", 150, 400, 18f), L("metal.refined", 5, 15, 12f), L("stones", 400, 900, 10f),
-                    L("wood", 500, 1000, 10f), L("sulfur", 100, 300, 8f), L("lowgradefuel", 30, 80, 8f), L("cloth", 40, 100, 6f)
-                },
-                ["Lvl3 Components"] = new List<LootEntry>
-                {
-                    L("gears", 2, 5, 10f), L("metalspring", 1, 3, 10f), L("semibody", 1, 2, 8f), L("smgbody", 1, 1, 8f),
-                    L("riflebody", 1, 1, 4f), L("techparts", 1, 3, 8f), L("sheetmetal", 2, 4, 8f)
-                },
-                ["Lvl3 Electrical"] = new List<LootEntry>
-                {
-                    L("electric.solarpanel.large", 1, 2, 8f), L("electric.battery.rechargable.medium", 1, 1, 8f),
-                    L("electric.laserdetector", 1, 2, 6f), L("cctv.camera", 1, 2, 6f), L("targeting.computer", 1, 1, 5f),
-                    L("smart.switch", 1, 2, 5f), L("electric.teslacoil", 1, 1, 3f)
-                },
-                ["Lvl3 Supplies"] = new List<LootEntry>
-                {
-                    L("syringe.medical", 2, 5, 14f), L("largemedkit", 1, 2, 8f), L("jackhammer", 1, 1, 4f), L("supply.signal", 1, 1, 2f)
-                },
-                ["Lvl3 Explosives"] = new List<LootEntry>
-                {
-                    L("gunpowder", 100, 250, 10f), L("sulfur", 100, 250, 10f), L("explosives", 5, 15, 8f), L("explosive.satchel", 1, 1, 8f),
-                    L("grenade.f1", 1, 1, 6f), L("ammo.rifle.explosive", 8, 16, 6f), L("explosive.timed", 1, 1, 4f),
-                    L("ammo.rocket.basic", 1, 1, 3f)
-                },
-                ["Lvl3 Attachments"] = new List<LootEntry>
-                {
-                    L("weapon.mod.holosight", 1, 1, 10f), L("weapon.mod.muzzleboost", 1, 1, 8f), L("weapon.mod.muzzlebrake", 1, 1, 8f),
-                    L("weapon.mod.small.scope", 1, 1, 8f), L("weapon.mod.extendedmags", 1, 1, 6f), L("weapon.mod.lasersight", 1, 1, 6f),
-                    L("weapon.mod.silencer", 1, 1, 5f), L("weapon.mod.targetingattachment", 1, 1, 3f)
-                },
-                ["Lvl3 Scrap"] = new List<LootEntry>
-                {
-                    L("scrap", 30, 80, 18f), L("techparts", 2, 4, 12f)
-                },
-
-                ["Lvl4 Guns"] = new List<LootEntry>
-                {
-                    L("rifle.ak", 1, 1, 10f), L("rifle.lr300", 1, 1, 8f), L("rifle.bolt", 1, 1, 6f), L("rifle.m39", 1, 1, 6f),
-                    L("smg.mp5", 1, 1, 8f), L("shotgun.spas12", 1, 1, 6f), L("pistol.m92", 1, 1, 6f), L("rifle.l96", 1, 1, 2f),
-                    L("lmg.m249", 1, 1, 1f)
-                },
-                ["Lvl4 Ammo"] = new List<LootEntry>
-                {
-                    L("ammo.rifle", 20, 60, 16f), L("ammo.rifle.hv", 20, 60, 8f), L("ammo.rifle.incendiary", 20, 60, 5f),
-                    L("ammo.pistol.hv", 20, 60, 6f), L("ammo.shotgun.slug", 8, 20, 6f)
-                },
-                ["Lvl4 Armor"] = new List<LootEntry>
-                {
-                    L("metal.facemask", 1, 1, 10f), L("metal.plate.torso", 1, 1, 10f), L("riot.helmet", 1, 1, 6f),
-                    L("hazmatsuit", 1, 1, 5f), L("roadsign.kilt", 1, 1, 4f), L("heavy.plate.helmet", 1, 1, 4f),
-                    L("heavy.plate.jacket", 1, 1, 4f), L("heavy.plate.pants", 1, 1, 4f)
-                },
-                ["Lvl4 Clothing"] = new List<LootEntry>
-                {
-                    L("hoodie", 1, 1, 8f), L("pants", 1, 1, 8f), L("shoes.boots", 1, 1, 8f), L("tactical.gloves", 1, 1, 8f),
-                    L("jacket", 1, 1, 6f), L("hat.cap", 1, 1, 4f)
-                },
-                ["Lvl4 Resources"] = new List<LootEntry>
-                {
-                    L("metal.refined", 5, 15, 18f), L("metal.fragments", 150, 400, 14f), L("sulfur", 100, 300, 10f),
-                    L("stones", 400, 900, 8f), L("wood", 500, 1000, 8f), L("lowgradefuel", 30, 80, 6f)
-                },
-                ["Lvl4 Components"] = new List<LootEntry>
-                {
-                    L("riflebody", 1, 1, 10f), L("smgbody", 1, 1, 8f), L("techparts", 1, 3, 12f), L("gears", 2, 5, 8f),
-                    L("metalspring", 1, 3, 8f)
-                },
-                ["Lvl4 Electrical"] = new List<LootEntry>
-                {
-                    L("autoturret", 1, 1, 5f), L("targeting.computer", 1, 1, 8f), L("cctv.camera", 1, 2, 8f),
-                    L("electric.solarpanel.large", 1, 2, 8f), L("electric.battery.rechargable.large", 1, 1, 6f),
-                    L("electric.teslacoil", 1, 1, 5f), L("electrical.memorycell", 1, 2, 4f)
-                },
-                ["Lvl4 Supplies"] = new List<LootEntry>
-                {
-                    L("largemedkit", 1, 2, 12f), L("syringe.medical", 2, 5, 14f), L("jackhammer", 1, 1, 5f), L("supply.signal", 1, 1, 3f)
-                },
-                ["Lvl4 Explosives"] = new List<LootEntry>
-                {
-                    L("explosives", 10, 30, 10f), L("explosive.timed", 1, 1, 10f), L("explosive.satchel", 1, 1, 8f),
-                    L("ammo.rifle.explosive", 8, 16, 8f), L("grenade.f1", 1, 1, 6f), L("ammo.rocket.basic", 1, 1, 6f),
-                    L("sulfur", 150, 400, 6f), L("ammo.rocket.hv", 1, 1, 3f), L("ammo.rocket.fire", 1, 1, 3f)
-                },
-                ["Lvl4 Attachments"] = new List<LootEntry>
-                {
-                    L("weapon.mod.silencer", 1, 1, 10f), L("weapon.mod.8x.scope", 1, 1, 8f), L("weapon.mod.extendedmags", 1, 1, 8f),
-                    L("weapon.mod.holosight", 1, 1, 8f), L("weapon.mod.burstmodule", 1, 1, 6f), L("weapon.mod.small.scope", 1, 1, 6f),
-                    L("weapon.mod.muzzleboost", 1, 1, 6f), L("weapon.mod.targetingattachment", 1, 1, 4f)
-                },
-                ["Lvl4 Scrap"] = new List<LootEntry>
-                {
-                    L("scrap", 40, 100, 16f), L("techparts", 2, 5, 14f)
-                },
-
-                ["Prize"] = new List<LootEntry>
-                {
-                    L("weapon.mod.holosight", 1, 1, 10f), L("weapon.mod.muzzleboost", 1, 1, 8f), L("weapon.mod.muzzlebrake", 1, 1, 8f),
-                    L("weapon.mod.extendedmags", 1, 1, 5f), L("weapon.mod.small.scope", 1, 1, 4f)
-                },
-                ["Prize Elite"] = new List<LootEntry>
-                {
-                    L("weapon.mod.silencer", 1, 1, 10f), L("weapon.mod.8x.scope", 1, 1, 10f), L("weapon.mod.extendedmags", 1, 1, 6f),
-                    L("weapon.mod.burstmodule", 1, 1, 4f), L("rifle.l96", 1, 1, 2f), L("lmg.m249", 1, 1, 1f)
-                },
-                ["Boom"] = new List<LootEntry>
-                {
-                    L("grenade.beancan", 1, 3, 10f), L("explosive.satchel", 1, 2, 6f), L("ammo.rifle.explosive", 8, 20, 4f)
-                },
-                ["Boom Elite"] = new List<LootEntry>
-                {
-                    L("explosive.satchel", 2, 4, 10f), L("ammo.rifle.explosive", 20, 40, 6f), L("explosives", 5, 15, 4f),
-                    L("explosive.timed", 1, 1, 3f), L("ammo.rocket.basic", 1, 1, 3f)
-                }
-            };
+            foreach (Tier tier in tiers) tier.Variants = DefaultVariants(tier.Name);
+            return tiers;
         }
 
         protected override void LoadDefaultConfig()
@@ -489,8 +294,9 @@ namespace Oxide.Plugins
             if (_config.Schedule == null) _config.Schedule = new ScheduleSettings();
             if (_config.Location == null) _config.Location = new LocationSettings();
             if (_config.Tiers == null || _config.Tiers.Count == 0) _config.Tiers = DefaultTiers();
-            if (_config.Tables == null) _config.Tables = DefaultTables();
-            if (_config.Blocked == null) _config.Blocked = new Configuration().Blocked;
+            if (_config.Overrides == null) _config.Overrides = new Dictionary<string, List<LootEntry>>();
+            if (_config.Blocked == null) _config.Blocked = new List<string>();
+            _config.Overrides = _config.Overrides.Where(pair => pair.Value != null).ToDictionary(pair => pair.Key, pair => pair.Value);
 
             ScheduleSettings schedule = _config.Schedule;
             schedule.Maximum = Mathf.Clamp(schedule.Maximum, 0, 10);
@@ -499,25 +305,47 @@ namespace Oxide.Plugins
             schedule.Lifetime = Mathf.Clamp(schedule.Lifetime, 5f, 1440f);
             schedule.Overtime = Mathf.Clamp(schedule.Overtime, 0f, 1440f);
             schedule.LootedMinutes = Mathf.Clamp(schedule.LootedMinutes, 0f, 120f);
+            _config.Location.TerraceHeight = Mathf.Clamp(_config.Location.TerraceHeight, 0f, 12f);
+            _config.Location.TerraceStep = Mathf.Clamp(_config.Location.TerraceStep, 0.5f, 3f);
             foreach (Tier tier in _config.Tiers)
             {
-                tier.Rings = Mathf.Clamp(tier.Rings, 2, 3);
-                tier.Turrets = Mathf.Clamp(tier.Turrets, 0, 4);
-                tier.Traps = Mathf.Clamp(tier.Traps, 0, 4);
+                tier.Rings = Mathf.Clamp(tier.Rings, 2, 5);
+                tier.Turrets = Mathf.Clamp(tier.Turrets, 0, 8);
+                tier.Traps = Mathf.Clamp(tier.Traps, 0, 8);
                 tier.CoreBoxes = Mathf.Clamp(tier.CoreBoxes, 1, 4);
-                tier.OuterBoxes = Mathf.Clamp(tier.OuterBoxes, 0, 4);
+                tier.OuterBoxes = Mathf.Clamp(tier.OuterBoxes, 0, 8);
                 tier.Rolls = Mathf.Clamp(tier.Rolls, 1, 30);
+                tier.Storeys = Mathf.Clamp(tier.Storeys, 1, 3);
                 tier.PrizeItems = Mathf.Clamp(tier.PrizeItems, 1, 6);
                 tier.Amount = Mathf.Clamp(tier.Amount, 0.1f, 20f);
                 if (tier.Cupboard == null) tier.Cupboard = Stock(1500, 1000, 200, 0);
                 if (tier.Mix == null) tier.Mix = Mix("Lvl1", 4f, 4f);
+                // Configs from before 1.3.0 have no variants. They get the defaults and keep every other setting. A variant from
+                // 1.3.0 that lists no sizes keeps the tier's size, and its layouts are used where the name still exists.
+                if (tier.Variants == null) tier.Variants = new List<Variant>();
+                tier.Variants.RemoveAll(variant => variant == null);
+                if (tier.Variants.Count == 0) tier.Variants = DefaultVariants(tier.Name);
+                foreach (Variant variant in tier.Variants)
+                {
+                    if (variant.Layouts == null) variant.Layouts = new Dictionary<string, float>();
+                    if (variant.Sizes == null) variant.Sizes = new Dictionary<string, float>();
+                    if (variant.MixMultipliers == null) variant.MixMultipliers = new Dictionary<string, float>();
+                    variant.Weight = Mathf.Max(0f, variant.Weight);
+                    variant.Amount = Mathf.Clamp(variant.Amount, 0.1f, 20f);
+                    variant.Turrets = Mathf.Clamp(variant.Turrets, -1, 8);
+                    variant.Traps = Mathf.Clamp(variant.Traps, -1, 8);
+                    variant.Storeys = Mathf.Clamp(variant.Storeys, -1, 3);
+                    variant.CoreBoxes = Mathf.Clamp(variant.CoreBoxes, -1, 4);
+                    variant.OuterBoxes = Mathf.Clamp(variant.OuterBoxes, -1, 8);
+                }
             }
             if (_config.Version < new VersionNumber(1, 1, 0))
             {
                 // 1.1.0 replaced the shared loot tables with level tables. The old file is kept beside the new one.
                 try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.0.bak", true); } catch { }
                 _config.Tiers = DefaultTiers();
-                _config.Tables = DefaultTables();
+                _config.Legacy = null;
+                _config.Overrides.Clear();
             }
             else if (_config.Version < new VersionNumber(1, 2, 0))
             {
@@ -525,7 +353,26 @@ namespace Oxide.Plugins
                 _config.Blocked.RemoveAll(item => item == "scrap");
                 try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.1.bak", true); } catch { }
                 _config.Tiers = DefaultTiers();
-                _config.Tables = DefaultTables();
+                _config.Legacy = null;
+                _config.Overrides.Clear();
+            }
+            if (_config.Version < new VersionNumber(1, 5, 1) && Mathf.Approximately(_config.Location.TerraceHeight, 4.5f)) _config.Location.TerraceHeight = 3.5f;
+            if (_config.Version < new VersionNumber(1, 5, 0))
+            {
+                // 1.5.0 moved the loot tables into the RogueRust extension and added storeys. The old file is kept beside the new one.
+                try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.4.bak", true); } catch { }
+                foreach (Tier tier in _config.Tiers) tier.Variants = DefaultVariants(tier.Name);
+            }
+            if (_config.Legacy != null)
+            {
+                // Only a table that differs from the built-in one is kept, as an override. Stock tables now come from the extension.
+                foreach (KeyValuePair<string, List<LootEntry>> pair in _config.Legacy)
+                {
+                    List<LootEntry> stock;
+                    if (pair.Value != null && !(RogueLootTables.Defaults.TryGetValue(pair.Key, out stock) && RogueLootTables.SameAs(pair.Value, stock)))
+                        _config.Overrides[pair.Key] = pair.Value;
+                }
+                _config.Legacy = null;
             }
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
@@ -569,7 +416,7 @@ namespace Oxide.Plugins
             }
 
             // Named once at load, so a mistyped shortname is noticed before it is missing from a box.
-            string[] unknown = _config.Tables.Values.Where(table => table != null).SelectMany(table => table)
+            string[] unknown = RogueLootTables.Defaults.Values.Concat(_config.Overrides.Values).SelectMany(table => table)
                 .Select(entry => entry.Item).Where(item => ItemManager.FindItemDefinition(item) == null).Distinct().ToArray();
             if (unknown.Length != 0) LogWarning("Loot", "Not items, so they are skipped: " + string.Join(", ", unknown));
 
@@ -656,104 +503,232 @@ namespace Oxide.Plugins
             return false;
         }
 
-        private bool TryPickSite(Tier tier, out Vector3 site, out Quaternion rotation)
+        private StructureSiteRequest SiteRequest(int reach)
         {
-            float half = World.WorldSize * 0.5f - _config.Location.FromEdge;
-            for (int attempt = 0; attempt < 400 && half > 0f; attempt++)
+            LocationSettings place = _config.Location;
+            return new StructureSiteRequest
             {
-                site = new Vector3(UnityEngine.Random.Range(-half, half), 0f, UnityEngine.Random.Range(-half, half));
-                rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-                if (Suits(tier, ref site, rotation)) return true;
-            }
-            site = Vector3.zero;
-            rotation = Quaternion.identity;
-            return false;
-        }
-
-        // Also sets the height of the floor: just above the highest ground under the base.
-        private bool Suits(Tier tier, ref Vector3 site, Quaternion rotation)
-        {
-            int reach = tier.Rings - 1;
-            float lowest = float.MaxValue, highest = float.MinValue;
-            for (int x = -reach - 1; x <= reach + 1; x++)
-            {
-                for (int z = -reach - 1; z <= reach + 1; z++)
-                {
-                    Vector3 point = site + rotation * new Vector3(x * Cell, 0f, z * Cell);
-                    float ground;
-                    if (!World.TryGetTerrainHeight(point, out ground)) return false;
-                    float water;
-                    if (World.TryGetWaterHeight(point, out water) && ground < water + 0.5f) return false;
-                    int topology;
-                    point.y = ground;
-                    if (World.TryGetTopology(point, out topology) && (topology & BlockedTopology) != 0) return false;
-                    lowest = Mathf.Min(lowest, ground);
-                    highest = Mathf.Max(highest, ground);
-                }
-            }
-            if (highest - lowest > _config.Location.Flatness) return false;
-            site.y = highest + 0.3f;
-
-            float footprint = (reach + 1) * Cell + 2f;
-            // Rocks, trees and anywhere the game itself forbids building.
-            if (Physics.CheckSphere(site + Vector3.up * 3f, footprint, LayerMask.GetMask("World", "Tree", "Prevent Building"),
-                    QueryTriggerInteraction.Collide)) return false;
-            if (_config.Location.FromBases > 0f && Physics.CheckSphere(site, _config.Location.FromBases,
-                    LayerMask.GetMask("Construction", "Deployed"), QueryTriggerInteraction.Ignore)) return false;
-            return _config.Location.FromPlayers <= 0f || !PlayerNear(site, _config.Location.FromPlayers);
+                Reach = reach, FromEdge = place.FromEdge, FromBases = place.FromBases, FromPlayers = place.FromPlayers,
+                Flatness = place.Flatness, TerraceHeight = place.Terraces ? place.TerraceHeight : 0f, TerraceStep = place.TerraceStep, Attempts = 150
+            };
         }
 
         #endregion
 
         #region Building
 
-        // Chooses a place (or uses the one given) and builds there. Returns why it could not, or null.
-        private string Spawn(Tier tier, Vector3? where)
+        // Chooses a variant, a size, a floor plan and a place (or uses the one given) and builds there. Returns why it could not, or null.
+        private string Spawn(Tier tier, Vector3? where, string layout = null)
         {
             if (_bases.Any(other => !other.Built)) return "Another base is still being built.";
-            Vector3 site;
-            Quaternion rotation;
-            if (where.HasValue)
+            Variant variant = PickVariant(tier);
+            Tier resolved = Resolve(tier, variant);
+
+            StructureSite site;
+            StructurePlan plan;
+            string problem;
+            if (!Choose(tier, resolved, variant, where, layout, out site, out plan, out problem))
             {
-                site = where.Value;
-                rotation = Quaternion.identity;
-                float ground;
-                if (World.TryGetTerrainHeight(site, out ground)) site.y = ground + 0.3f;
-            }
-            else if (!TryPickSite(tier, out site, out rotation))
-            {
-                LogWarning("Spawn", "No clear, flat place was found for a " + tier.Name + " base.");
-                return "No clear, flat place was found.";
+                LogWarning("Spawn", "No place for a " + tier.Name + " base: " + problem);
+                return "No clear place was found (" + problem + ").";
             }
 
+            int cells = 2 * plan.Reach + 1;
             var raid = new Base
             {
                 Id = ++_sequence,
-                Tier = tier,
-                Position = site,
-                Rotation = rotation,
-                BuildingId = BuildingManager.server.NewBuildingID()
+                Tier = resolved,
+                Variant = variant != null ? variant.Name : string.Empty,
+                Shape = plan.Shape + " " + cells + "x" + cells + (plan.Storeys > 1 ? ", " + plan.Storeys + " storeys" : string.Empty) +
+                        (plan.Terraces > 1 ? ", " + plan.Terraces + " terraces" : string.Empty),
+                Position = site.Position,
+                Rotation = site.Rotation
             };
             _bases.Add(raid);
-            BuildStep(raid, Plan(raid), 0);
+            raid.Build = Rogue.Structures.Build(plan, new StructureBuildOptions
+            {
+                Origin = site.Position,
+                Rotation = site.Rotation,
+                OuterGrade = resolved.OuterGrade,
+                CoreGrade = resolved.CoreGrade,
+                OuterDoor = resolved.OuterDoor,
+                CoreDoor = resolved.CoreDoor,
+                BuildingSkin = resolved.BuildingSkin,
+                BuildingColour = resolved.BuildingColour,
+                TurretWeapon = resolved.TurretWeapon,
+                TurretAmmo = resolved.TurretAmmo,
+                TurretRounds = resolved.TurretRounds,
+                OnEntity = (entity, piece) => Track(raid, entity, piece),
+                OnDone = build => Finished(raid, build)
+            });
             return null;
         }
 
-        // A few pieces each tick, so a large base never stalls the server.
-        private void BuildStep(Base raid, List<Action> steps, int index)
+        // A big base needs a lot of ground. When there is none, or the ground will not take the shape, a smaller one is tried.
+        private bool Choose(Tier tier, Tier resolved, Variant variant, Vector3? where, string layout,
+            out StructureSite site, out StructurePlan plan, out string problem)
+        {
+            site = null;
+            plan = null;
+            problem = "nowhere suits";
+            for (int reach = PickReach(tier, variant); reach >= 1; reach--)
+            {
+                for (int attempt = 0; attempt < (where.HasValue ? 1 : 6); attempt++)
+                {
+                    if (where.HasValue) site = SiteAt(where.Value, reach);
+                    else if (!Rogue.Structures.TryFindSite(SiteRequest(reach), out site)) break;
+
+                    StructureRequest request = PlanRequest(resolved, variant, site, reach, layout);
+                    plan = Rogue.Structures.Plan(request, out problem);
+                    if (plan == null) continue;
+                    // Nothing may stand under the terrain and no ground may come up through a floor.
+                    if (!Rogue.Structures.TryVerify(plan, site, out problem)) { plan = null; continue; }
+                    // Bigger bases hold more; the base keeps what the plan was given.
+                    resolved.OuterBoxes = request.OuterBoxes;
+                    resolved.Traps = request.Traps;
+                    resolved.Turrets = request.Turrets;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // An admin's own spot is used as it is. The checks only decide whether the base follows the ground in terraces.
+        private StructureSite SiteAt(Vector3 position, int reach)
+        {
+            StructureSiteRequest request = SiteRequest(reach);
+            request.FromBases = 0f;
+            request.FromPlayers = 0f;
+            request.CheckObstacles = false;
+            StructureSite site;
+            string reason;
+            if (Rogue.Structures.TrySurvey(position, Quaternion.identity, request, out site, out reason)) return site;
+            float ground;
+            if (World.TryGetTerrainHeight(position, out ground)) position.y = ground + 0.3f;
+            return StructureSite.Flat(position, Quaternion.identity, reach);
+        }
+
+        // Bigger bases get one more box and trap for each size above the tier's own, and a turret for every second.
+        private StructureRequest PlanRequest(Tier resolved, Variant variant, StructureSite site, int reach, string layout)
+        {
+            int bonus = Math.Max(0, reach - Math.Max(1, resolved.Rings - 1));
+            int storeys = Mathf.Clamp(resolved.Storeys, 1, 3);
+            return new StructureRequest
+            {
+                Shape = layout ?? PickLayout(variant),
+                Reach = reach,
+                Levels = reach >= 3 ? 3 : 2,
+                CoreBoxes = resolved.CoreBoxes,
+                OuterBoxes = Math.Min(8, resolved.OuterBoxes + bonus),
+                Traps = Math.Min(8, resolved.Traps + bonus),
+                Turrets = Math.Min(8, resolved.Turrets + bonus / 2),
+                Storeys = storeys,
+                UpperBoxes = storeys > 1 ? Math.Min(6, (storeys - 1) * 2) : 0,
+                Elevation = site.Elevation,
+                Ground = site.Ground,
+                TerraceStep = site.TerraceStep
+            };
+        }
+
+        // The tier's size, or one of the variant's sizes drawn by weight.
+        private static int PickReach(Tier tier, Variant variant)
+        {
+            int fallback = Mathf.Clamp(tier.Rings - 1, 1, 4);
+            if (variant == null || variant.Sizes == null || variant.Sizes.Count == 0) return fallback;
+            var options = new List<KeyValuePair<int, float>>();
+            foreach (KeyValuePair<string, float> pair in variant.Sizes)
+            {
+                int cells;
+                if (pair.Value > 0f && !string.IsNullOrEmpty(pair.Key) && int.TryParse(pair.Key.Split('x')[0], out cells) && cells >= 3 && cells <= 9 && cells % 2 == 1)
+                    options.Add(new KeyValuePair<int, float>((cells - 1) / 2, pair.Value));
+            }
+            return Pick(options, fallback);
+        }
+
+        // A floor plan drawn by weight from the variant, or null to let any plan that fits be chosen.
+        private string PickLayout(Variant variant)
+        {
+            if (variant == null || variant.Layouts == null) return null;
+            var options = new List<KeyValuePair<string, float>>();
+            foreach (KeyValuePair<string, float> pair in variant.Layouts)
+            {
+                string name = Rogue.Structures.FindShape(pair.Key);
+                if (name != null && pair.Value > 0f) options.Add(new KeyValuePair<string, float>(name, pair.Value));
+            }
+            return Pick(options, null);
+        }
+
+        private static T Pick<T>(List<KeyValuePair<T, float>> options, T fallback)
+        {
+            if (options.Count == 0) return fallback;
+            float roll = UnityEngine.Random.Range(0f, options.Sum(pair => pair.Value));
+            foreach (KeyValuePair<T, float> pair in options)
+            {
+                roll -= pair.Value;
+                if (roll <= 0f) return pair.Key;
+            }
+            return options[options.Count - 1].Key;
+        }
+        private static Variant PickVariant(Tier tier)
+        {
+            if (tier.Variants == null) return null;
+            List<Variant> options = tier.Variants.Where(variant => variant != null && variant.Weight > 0f).ToList();
+            if (options.Count == 0) return null;
+            float roll = UnityEngine.Random.Range(0f, options.Sum(variant => variant.Weight));
+            foreach (Variant variant in options)
+            {
+                roll -= variant.Weight;
+                if (roll <= 0f) return variant;
+            }
+            return options[options.Count - 1];
+        }
+
+        // The tier with the variant's changes on top. This is what one base is built from.
+        private static Tier Resolve(Tier tier, Variant variant)
+        {
+            Tier result = tier.Copy();
+            if (variant == null) return result;
+            if (variant.Turrets >= 0) result.Turrets = variant.Turrets;
+            if (variant.Traps >= 0) result.Traps = variant.Traps;
+            if (variant.Storeys >= 1) result.Storeys = variant.Storeys;
+            if (variant.CoreBoxes >= 0) result.CoreBoxes = Mathf.Max(1, variant.CoreBoxes);
+            if (variant.OuterBoxes >= 0) result.OuterBoxes = variant.OuterBoxes;
+            if (!string.IsNullOrEmpty(variant.OuterGrade)) result.OuterGrade = variant.OuterGrade;
+            if (!string.IsNullOrEmpty(variant.CoreGrade)) result.CoreGrade = variant.CoreGrade;
+            if (!string.IsNullOrEmpty(variant.OuterDoor)) result.OuterDoor = variant.OuterDoor;
+            if (!string.IsNullOrEmpty(variant.CoreDoor)) result.CoreDoor = variant.CoreDoor;
+            result.Amount = Mathf.Clamp(result.Amount * variant.Amount, 0.1f, 20f);
+            result.PrizeChance = Mathf.Clamp(result.PrizeChance + variant.PrizeChance, 0f, 100f);
+            if (variant.MixMultipliers != null && variant.MixMultipliers.Count > 0)
+            {
+                foreach (string table in result.Mix.Keys.ToList())
+                    foreach (KeyValuePair<string, float> change in variant.MixMultipliers)
+                        if (table.EndsWith(change.Key, StringComparison.OrdinalIgnoreCase))
+                            result.Mix[table] = result.Mix[table] * Mathf.Max(0f, change.Value);
+            }
+            return result;
+        }
+
+        // Called for every entity the DLL puts up, so the plugin knows which are its own.
+        private void Track(Base raid, BaseEntity entity, StructurePiece piece)
+        {
+            Keep(raid, entity);
+            StorageContainer box = entity as StorageContainer;
+            if (box == null) return;
+            if (piece.Kind == StructurePieceKind.Cupboard) raid.Cupboard = box;
+            else if (piece.Kind == StructurePieceKind.CoreBox) { raid.Boxes.Add(box); raid.CoreBoxes.Add(box); }
+            else if (piece.Kind == StructurePieceKind.OuterBox) raid.Boxes.Add(box);
+        }
+
+        private void Finished(Base raid, StructureBuild build)
         {
             if (_unloading || !_bases.Contains(raid)) return;
-            try
+            if (build.Error != null)
             {
-                for (int i = 0; i < 6 && index < steps.Count; i++) steps[index++]();
-            }
-            catch (Exception exception)
-            {
-                LogError("Build", "Building a " + raid.Tier.Name + " base failed: " + exception);
+                LogError("Build", "Building a " + raid.Tier.Name + " base failed: " + build.Error);
                 Despawn(raid, false);
                 return;
             }
-            if (index < steps.Count) { NextTick(() => BuildStep(raid, steps, index)); return; }
 
             FillLoot(raid);
             float now = Time.realtimeSinceStartup;
@@ -763,218 +738,13 @@ namespace Oxide.Plugins
             if (_config.General.Markers) AddMarkers(raid);
             string grid = GridReference(raid.Position);
             Announce("Announce.Spawned", raid.Tier.Name, grid);
-            LogInformation("Spawn", "Built " + raid.Tier.Name + " base #" + raid.Id + " at " + grid + " (" + raid.Spawned.Count + " entities).");
+            LogInformation("Spawn", "Built " + raid.Tier.Name + " base #" + raid.Id + " (" + raid.Variant + ", " + raid.Shape + ") at " + grid + " (" + raid.Spawned.Count + " entities" + (build.Buried > 0 ? ", " + build.Buried + " BELOW THE GROUND" : string.Empty) + ").");
         }
-
-        private List<Action> Plan(Base raid)
-        {
-            Tier tier = raid.Tier;
-            var steps = new List<Action>();
-            int reach = tier.Rings - 1;
-
-            for (int x = -reach; x <= reach; x++)
-            {
-                for (int z = -reach; z <= reach; z++)
-                {
-                    var cell = new Vector3(x * Cell, 0f, z * Cell);
-                    BuildingGrade.Enum grade = x == 0 && z == 0 ? Grade(tier.CoreGrade) : Grade(tier.OuterGrade);
-                    steps.Add(() => Block(raid, FoundationPrefab, cell, 0f, grade));
-                }
-            }
-
-            // One doorway in each ring of walls, each on the far side from the last, so there is no
-            // straight run from the outside to the core.
-            int firstSide = UnityEngine.Random.Range(0, 4);
-            int coreSide = 0;
-            for (int ring = reach; ring >= 0; ring--)
-            {
-                int doorSide = (firstSide + (reach - ring) * 2) % 4;
-                int doorSlot = UnityEngine.Random.Range(-ring, ring + 1);
-                if (ring == 0) coreSide = doorSide;
-                bool core = ring == 0;
-                BuildingGrade.Enum grade = Grade(core ? tier.CoreGrade : tier.OuterGrade);
-                string door = Door(core ? tier.CoreDoor : tier.OuterDoor);
-
-                for (int side = 0; side < 4; side++)
-                {
-                    Vector3 outward = Sides[side];
-                    var along = new Vector3(outward.z, 0f, -outward.x);
-                    float yaw = SideYaw[side];
-                    for (int slot = -ring; slot <= ring; slot++)
-                    {
-                        Vector3 position = outward * ((ring + 0.5f) * Cell) + along * (slot * Cell);
-                        if (side == doorSide && slot == doorSlot)
-                        {
-                            steps.Add(() => Block(raid, DoorwayPrefab, position, yaw, grade));
-                            steps.Add(() => LockedDoor(raid, door, position, yaw));
-                        }
-                        else steps.Add(() => Block(raid, WallPrefab, position, yaw, grade));
-                    }
-                }
-            }
-
-            for (int x = -reach; x <= reach; x++)
-            {
-                for (int z = -reach; z <= reach; z++)
-                {
-                    var cell = new Vector3(x * Cell, WallHeight, z * Cell);
-                    BuildingGrade.Enum grade = x == 0 && z == 0 ? Grade(tier.CoreGrade) : Grade(tier.OuterGrade);
-                    steps.Add(() => Block(raid, FloorPrefab, cell, 0f, grade));
-                }
-            }
-
-            // The core: cupboard facing the door, boxes against the side walls, stacked two high.
-            Vector3 doorward = Sides[coreSide];
-            var right = new Vector3(doorward.z, 0f, -doorward.x);
-            float faceDoor = Quaternion.LookRotation(doorward).eulerAngles.y;
-            steps.Add(() => raid.Cupboard = Deploy<StorageContainer>(raid, CupboardPrefab, -doorward * 1.05f, faceDoor));
-            for (int i = 0; i < tier.CoreBoxes; i++)
-            {
-                float hand = i % 2 == 0 ? 1f : -1f;
-                Vector3 position = right * (hand * 1.05f) + new Vector3(0f, (i / 2) * 0.8f, 0f);
-                float yaw = Quaternion.LookRotation(-right * hand).eulerAngles.y;
-                steps.Add(() => Box(raid, position, yaw, true));
-            }
-
-            // Outer rooms: the corner cells of the corridor around the core.
-            for (int i = 0; i < 4; i++)
-            {
-                var corner = new Vector3(i == 0 || i == 1 ? 1f : -1f, 0f, i == 0 || i == 3 ? 1f : -1f);
-                Vector3 centre = corner * (reach * Cell);
-                if (i < tier.OuterBoxes)
-                {
-                    Vector3 position = centre + new Vector3(corner.x * 0.9f, 0f, 0f);
-                    float yaw = corner.x > 0f ? 270f : 90f;
-                    steps.Add(() => Box(raid, position, yaw, false));
-                }
-                if (i < tier.Traps)
-                {
-                    Vector3 position = centre + new Vector3(0f, 0f, corner.z * 0.9f);
-                    float yaw = corner.z > 0f ? 180f : 0f;
-                    steps.Add(() => Trap(raid, position, yaw));
-                }
-                if (i < tier.Turrets)
-                {
-                    Vector3 position = centre + new Vector3(0f, WallHeight + 0.05f, 0f);
-                    float yaw = Quaternion.LookRotation(corner.normalized).eulerAngles.y;
-                    steps.Add(() => Turret(raid, position, yaw));
-                }
-            }
-            return steps;
-        }
-
-        private static BuildingGrade.Enum Grade(string name)
-        {
-            BuildingGrade.Enum grade;
-            return Enum.TryParse(name, true, out grade) ? grade : BuildingGrade.Enum.Stone;
-        }
-
-        private static string Door(string name)
-        {
-            if (string.Equals(name, "Wood", StringComparison.OrdinalIgnoreCase)) return WoodDoorPrefab;
-            return string.Equals(name, "Armoured", StringComparison.OrdinalIgnoreCase) ? ArmouredDoorPrefab : MetalDoorPrefab;
-        }
-
-        private static T Create<T>(Base raid, string prefab, Vector3 local, float yaw) where T : BaseEntity
-        {
-            T entity = GameManager.server.CreateEntity(prefab, raid.Position + raid.Rotation * local,
-                raid.Rotation * Quaternion.Euler(0f, yaw, 0f)) as T;
-            if (entity == null) throw new InvalidOperationException("The game has no usable prefab: " + prefab);
-            // Never written to the save file: after a restart or crash no half-owned base is left behind.
-            entity.enableSaving = false;
-            return entity;
-        }
-
         private void Keep(Base raid, BaseEntity entity)
         {
             raid.Spawned.Add(entity);
             if (entity.net != null) _entities[entity.net.ID.Value] = raid;
             UpdateDamageHook();
-        }
-
-        private void Block(Base raid, string prefab, Vector3 local, float yaw, BuildingGrade.Enum grade)
-        {
-            BuildingBlock block = Create<BuildingBlock>(raid, prefab, local, yaw);
-            block.grounded = true;
-            block.AttachToBuilding(raid.BuildingId);
-            block.Spawn();
-            block.SetGrade(grade);
-            block.SetHealthToMax();
-            block.UpdateSkin(false);
-            if (raid.Tier.BuildingSkin != 0UL || raid.Tier.BuildingColour != 0u)
-            {
-                // A skin that does not exist for this grade is ignored and the block stays plain.
-                if (Buildings.Apply(block, grade, raid.Tier.BuildingSkin, raid.Tier.BuildingColour, false)) block.SetHealthToMax();
-            }
-            block.SendNetworkUpdate();
-            Keep(raid, block);
-        }
-
-        private T Deploy<T>(Base raid, string prefab, Vector3 local, float yaw) where T : BaseEntity
-        {
-            T entity = Create<T>(raid, prefab, local, yaw);
-            if (entity is DecayEntity decaying) decaying.AttachToBuilding(raid.BuildingId);
-            if (entity is StabilityEntity stability) stability.grounded = true;
-            entity.Spawn();
-            Keep(raid, entity);
-            return entity;
-        }
-
-        private void LockedDoor(Base raid, string prefab, Vector3 local, float yaw)
-        {
-            Door door = Deploy<Door>(raid, prefab, local, yaw);
-            CodeLock codeLock = GameManager.server.CreateEntity(CodeLockPrefab) as CodeLock;
-            if (codeLock == null) throw new InvalidOperationException("The game has no usable prefab: " + CodeLockPrefab);
-            codeLock.enableSaving = false;
-            codeLock.SetParent(door, door.GetSlotAnchorName(BaseEntity.Slot.Lock));
-            codeLock.Spawn();
-            door.SetSlot(BaseEntity.Slot.Lock, codeLock);
-            codeLock.code = UnityEngine.Random.Range(0, 10000).ToString("0000", CultureInfo.InvariantCulture);
-            codeLock.hasCode = true;
-            codeLock.SetFlagLocal(BaseEntity.Flags.Locked, true, false);
-            codeLock.SendNetworkUpdate();
-            Keep(raid, codeLock);
-        }
-
-        private void Box(Base raid, Vector3 local, float yaw, bool core)
-        {
-            StorageContainer box = Deploy<StorageContainer>(raid, BoxPrefab, local, yaw);
-            raid.Boxes.Add(box);
-            if (core) raid.CoreBoxes.Add(box);
-        }
-
-        private void Trap(Base raid, Vector3 local, float yaw)
-        {
-            GunTrap trap = Deploy<GunTrap>(raid, TrapPrefab, local, yaw);
-            Put(trap.inventory, "ammo.handmade.shell", 12);
-        }
-
-        private void Turret(Base raid, Vector3 local, float yaw)
-        {
-            AutoTurret turret = Deploy<AutoTurret>(raid, TurretPrefab, local, yaw);
-            Put(turret.inventory, raid.Tier.TurretWeapon, 1);
-            turret.UpdateAttachedWeapon();
-            Put(turret.inventory, raid.Tier.TurretAmmo, raid.Tier.TurretRounds);
-            turret.SetPeacekeepermode(false);
-            turret.SetFlagLocal(IOEntity.Flag_HasPower, true, false);
-            turret.InitiateStartup();
-            turret.SendNetworkUpdate();
-        }
-
-        private static void Put(ItemContainer container, string shortname, int amount, ulong skin = 0UL)
-        {
-            if (container == null || amount <= 0) return;
-            ItemDefinition definition = ItemManager.FindItemDefinition(shortname);
-            if (definition == null) return;
-            while (amount > 0)
-            {
-                int stack = Math.Min(amount, Math.Max(1, definition.stackable));
-                Item item = ItemManager.Create(definition, stack);
-                if (item == null) return;
-                if (skin != 0UL) Paint(item, skin);
-                if (!item.MoveToContainer(container)) { item.Remove(); return; }
-                amount -= stack;
-            }
         }
 
         private void AddMarkers(Base raid)
@@ -1007,6 +777,7 @@ namespace Oxide.Plugins
         private void Despawn(Base raid, bool announce)
         {
             if (!_bases.Remove(raid)) return;
+            if (raid.Build != null) raid.Build.Cancel();
             // Newest first: deployables go before the blocks they stand on.
             for (int i = raid.Spawned.Count - 1; i >= 0; i--)
             {
@@ -1040,99 +811,19 @@ namespace Oxide.Plugins
         private void FillLoot(Base raid)
         {
             Tier tier = raid.Tier;
-            if (raid.Cupboard != null && !raid.Cupboard.IsDestroyed)
-                foreach (KeyValuePair<string, int> stock in tier.Cupboard)
-                    if (!_config.Blocked.Contains(stock.Key)) Put(raid.Cupboard.inventory, stock.Key, stock.Value);
+            if (raid.Cupboard != null && !raid.Cupboard.IsDestroyed) Rogue.Loot.Stock(raid.Cupboard.inventory, tier.Cupboard, _config.Blocked);
 
-            // Prize and boom are one roll each for the whole base, always in the core. They go in
-            // first so that a full box can never crowd them out.
-            if (raid.CoreBoxes.Count != 0)
-            {
-                if (UnityEngine.Random.Range(0f, 100f) < tier.PrizeChance)
-                    for (int i = 0; i < tier.PrizeItems; i++) Roll(CoreBox(raid), tier.PrizeTable, 1f);
-                if (UnityEngine.Random.Range(0f, 100f) < tier.BoomChance) Roll(CoreBox(raid), tier.BoomTable, 1f);
-            }
-
-            // Every base gets at least one draw from each table in its mix; the rest follow the weights.
-            // They are shuffled so the guaranteed draws land in different boxes each time.
-            List<string> guaranteed = tier.Mix.Where(pair => pair.Value > 0f).Select(pair => pair.Key).ToList();
-            for (int i = guaranteed.Count - 1; i > 0; i--)
-            {
-                int swap = UnityEngine.Random.Range(0, i + 1);
-                string held = guaranteed[i];
-                guaranteed[i] = guaranteed[swap];
-                guaranteed[swap] = held;
-            }
-            var promised = new Queue<string>(guaranteed);
-            foreach (StorageContainer box in raid.Boxes)
-            {
-                if (box == null || box.IsDestroyed) continue;
-                for (int i = 0; i < tier.Rolls; i++)
-                    Roll(box.inventory, promised.Count > 0 ? promised.Dequeue() : PickTable(tier), tier.Amount);
-            }
-        }
-
-        private static ItemContainer CoreBox(Base raid)
-        {
-            return raid.CoreBoxes[UnityEngine.Random.Range(0, raid.CoreBoxes.Count)].inventory;
-        }
-
-        private static string PickTable(Tier tier)
-        {
-            float total = tier.Mix.Values.Sum(weight => Mathf.Max(0f, weight));
-            float roll = UnityEngine.Random.Range(0f, total);
-            foreach (KeyValuePair<string, float> pair in tier.Mix)
-            {
-                roll -= Mathf.Max(0f, pair.Value);
-                if (roll <= 0f && pair.Value > 0f) return pair.Key;
-            }
-            return string.Empty;
-        }
-
-        private void Roll(ItemContainer container, string tableName, float multiplier)
-        {
-            List<LootEntry> table;
-            if (container == null || !_config.Tables.TryGetValue(tableName ?? string.Empty, out table) || table == null) return;
-            float total = 0f;
-            foreach (LootEntry entry in table)
-                if (Allowed(entry)) total += entry.Weight;
-            float roll = UnityEngine.Random.Range(0f, total);
-            foreach (LootEntry entry in table)
-            {
-                if (!Allowed(entry)) continue;
-                roll -= entry.Weight;
-                if (roll > 0f) continue;
-                int amount = UnityEngine.Random.Range(entry.Minimum, Math.Max(entry.Minimum, entry.Maximum) + 1);
-                // Weapons, clothing and other single items are never multiplied.
-                if (entry.Maximum > 1) amount = Mathf.RoundToInt(amount * multiplier);
-                Put(container, entry.Item, Math.Max(1, amount), SkinFor(entry));
-                return;
-            }
-        }
-
-        // A skin listed on the loot entry wins; otherwise RogueRustSkins supplies one from its catalogue.
-        private ulong SkinFor(LootEntry entry)
-        {
-            ItemDefinition definition = ItemManager.FindItemDefinition(entry.Item);
-            if (definition == null || definition.stackable > 1) return 0UL;
-            if (UnityEngine.Random.Range(0f, 100f) >= _config.General.SkinChance) return 0UL;
-            if (entry.Skins != null && entry.Skins.Count > 0) return entry.Skins[UnityEngine.Random.Range(0, entry.Skins.Count)];
-            object chosen = RogueRustSkins?.Call("API_RandomSkin", definition.itemid);
-            return chosen is ulong skin ? skin : 0UL;
-        }
-
-        private static void Paint(Item item, ulong skin)
-        {
-            item.skin = skin;
-            BaseEntity held = item.GetHeldEntity();
-            if (held != null) { held.skinID = skin; held.SendNetworkUpdate(); }
-            item.MarkDirty();
-        }
-
-        private bool Allowed(LootEntry entry)
-        {
-            return entry != null && entry.Weight > 0f && !_config.Blocked.Contains(entry.Item) &&
-                   ItemManager.FindItemDefinition(entry.Item) != null;
+            // Prize and boom are one roll each for the whole base, always in the core; the extension puts them in first so a full box cannot crowd them out.
+            Rogue.Loot.Fill(
+                raid.Boxes.Where(box => box != null && !box.IsDestroyed).Select(box => box.inventory).ToList(),
+                raid.CoreBoxes.Where(box => box != null && !box.IsDestroyed).Select(box => box.inventory).ToList(),
+                new LootPlan
+                {
+                    Mix = tier.Mix, Rolls = tier.Rolls, Amount = tier.Amount,
+                    PrizeTable = tier.PrizeTable, PrizeChance = tier.PrizeChance, PrizeItems = tier.PrizeItems,
+                    BoomTable = tier.BoomTable, BoomChance = tier.BoomChance,
+                    SkinChance = _config.General.SkinChance, Tables = _config.Overrides, Blocked = _config.Blocked
+                });
         }
 
         #endregion
@@ -1225,13 +916,20 @@ namespace Oxide.Plugins
                 {
                     Tier tier = args.Length > 1 ? FindTier(args[1]) : PickTier();
                     if (tier == null) return RogueCommandResult.Fail("Tiers: " + string.Join(", ", _config.Tiers.Select(t => t.Name)));
+                    // /raidbase spawn [tier] [layout] [here], in any order after the tier.
                     Vector3? where = null;
-                    if (args.Length > 2 && args[2].Equals("here", StringComparison.OrdinalIgnoreCase))
-                        where = player.transform.position + player.eyes.HeadForward() * 15f;
-                    string problem = Spawn(tier, where);
+                    string layout = null;
+                    for (int i = 2; i < args.Length; i++)
+                    {
+                        if (args[i].Equals("here", StringComparison.OrdinalIgnoreCase))
+                            where = player.transform.position + player.eyes.HeadForward() * 15f;
+                        else if ((layout = Rogue.Structures.FindShape(args[i])) == null)
+                            return RogueCommandResult.Fail("Layouts: " + string.Join(", ", Rogue.Structures.Shapes));
+                    }
+                    string problem = Spawn(tier, where, layout);
                     return problem == null ? RogueCommandResult.Ok("Building a " + tier.Name + " raid base.") : RogueCommandResult.Fail(problem);
                 }
-                return RogueCommandResult.Fail("/raidbase spawn [tier] [here] | clear");
+                return RogueCommandResult.Fail("/raidbase spawn [tier] [layout] [here] | clear");
             }
 
             Base[] up = _bases.Where(raid => raid.Built).ToArray();
@@ -1242,7 +940,7 @@ namespace Oxide.Plugins
                 Mathf.Max(1, Mathf.CeilToInt((raid.Expires - now) / 60f))))));
         }
 
-        // For the server console and schedulers: rrraid.spawn [tier]
+        // For the server console and schedulers: rrraid.spawn [tier] [layout]
         private void SpawnConsoleCommand(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player();
@@ -1250,7 +948,9 @@ namespace Oxide.Plugins
             if (!_ready) { arg.ReplyWith("Raid bases are not ready."); return; }
             Tier tier = arg.Args != null && arg.Args.Length > 0 ? FindTier(arg.Args[0].ToString()) : PickTier();
             if (tier == null) { arg.ReplyWith("Tiers: " + string.Join(", ", _config.Tiers.Select(t => t.Name))); return; }
-            arg.ReplyWith(Spawn(tier, null) ?? "Building a " + tier.Name + " raid base.");
+            string layout = arg.Args != null && arg.Args.Length > 1 ? Rogue.Structures.FindShape(arg.Args[1].ToString()) : null;
+            if (arg.Args != null && arg.Args.Length > 1 && layout == null) { arg.ReplyWith("Layouts: " + string.Join(", ", Rogue.Structures.Shapes)); return; }
+            arg.ReplyWith(Spawn(tier, null, layout) ?? "Building a " + tier.Name + " raid base.");
         }
 
         private Tier FindTier(string name)

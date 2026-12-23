@@ -2,15 +2,18 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.2.2`  
+**Version:** `1.5.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
-**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.83 or newer (4.4.84 on Carbon, for automatic permissions)
+**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.87 or newer
 
 [Plugin source](../plugins/RogueRustRaidBases.cs) · [Back to plugin catalogue](../README.md)
 
 ## Recent Changes
 
+- **1.5.1:** Bases on sloping ground are checked before they are built: a plan is thrown away if the terrain would come up through a floor or an item would stand under the ground, and another place is tried. The way in is put where the doorstep is closest to the ground outside, with a stair outside the door when it is more than a step up (and no entrance is used that a stair cannot reach, such as the edge of a cliff). The log line for each base says if anything ended up below the ground. The default for the largest height difference under a terraced base is now 3.5 m (a 3.5 m setting is lowered once).
+- **1.5.0:** Bases come in four sizes (3x3, 5x5, 7x7 and 9x9) and ten shapes: square ring, cross, fat cross, L-shape, T-shape, H-shape, octagon, diamond, diagonal and courtyard. They can have up to three storeys, and on sloping ground they are built in terraces that follow the land instead of needing a flat spot. The floor plans, doors, site finding, loot tables and blocklist now live in the RogueRust extension (4.4.87), so the plugin is about half the size it was and the plans are unit tested. Each variant lists its sizes and shapes by weight; Hard and Expert variants reach 7x7 and 9x9 and several have upper storeys. Bigger bases hold more traps, boxes and turrets, and when there is not enough room for a big base a smaller one is built instead. The loot tables are no longer written to your config; only the ones you change are kept, under `Loot Table Overrides`, and tables you had already edited are carried over. `Items Never Placed In Loot` now takes patterns such as `ammo.rocket.*`. The old file is kept beside the new one as `.1.4.bak`.
+- **1.3.0:** No two bases of a tier are alike. Boxes, traps and the cupboard stand against the inside of a wall using their own measured depth, so none poke through. Shotgun traps are placed on the wall opposite a doorway and face it. Each tier now has variants, picked by weight when a base spawns, and each variant picks one of four floor plans: square ring, cross, L-shape or courtyard. A variant can change the defences, the walls and doors, the loot lean and the prize chance. Players are not told which variant they are walking into. Your existing tiers, tables and settings are kept; each tier gets the default variants added. `/raidbase spawn` and `rrraid.spawn` take an optional layout name for testing.
 - **1.2.2:** Hammer upgrades are now refused with the form Rust currently sends (it includes the skin), as well as the older form. Nothing else changes. See "Getting in" under Features for everything that keeps a raid base sealed.
 - **1.2.1:** The plugin no longer listens to damage on the whole server while no raid base is standing. It subscribes when the first base spawns and stops when the last is gone. Nothing changes for players.
 - **1.2.0:** Every level now draws from eleven kinds of loot: guns, ammo, armor, clothing, resources, components, electrical, supplies, explosives (including timed explosives at higher levels), weapon attachments, and scrap with tech trash. Each item has a drop percentage, the guaranteed draws land in different boxes each time, and scrap is no longer blocked. Upgrading replaces the tiers and loot tables; the old config is kept as `.1.1.bak`.
@@ -19,7 +22,10 @@
 
 ## Features
 
-- **Generated bases:** a core room with the tool cupboard and loot, ringed by one or two layers of walls. Each layer's doorway faces the opposite way.
+- **Generated bases:** a core room with the tool cupboard and loot, behind one or two layers of walled rooms. There is one door from outside and one into each room on the way in, so there is no straight run to the core. Rooms off that path have no door at all: they are sealed, and the only way in is through a wall.
+- **Ten shapes in four sizes:** square ring, cross, fat cross, L-shape, T-shape, H-shape, octagon, diamond, diagonal and courtyard, at 3x3, 5x5, 7x7 and 9x9. Rooms get deeper towards the core. There is one way in from outside; rooms off the path to the core are sealed, so a base is a puzzle of doors and walls. The core is always inside the building, and every outer wall, foundation and roof piece uses the tier's outer material, so nothing on the outside shows where the core is.
+- **Variants (a surprise):** every tier has variants such as Trapper, Fortress, Vault and Warchest. Each changes some of the defences, walls, loot lean or prize chance and chooses its floor plans by weight. The chat notice and map marker show only the tier, so players find out when they get there. Admins can see the variant and layout in the server log.
+- **Multi-level and terraced:** a variant can add one or two sealed upper storeys over some of the rooms (never the core), with roof turrets and boxes up there; they are reached by blowing through a floor. On sloping ground, up to the terrace limit in `Location`, the base is built in rooms that follow the land in steps, each room at one height. The way in to the core never needs a step: doors only join rooms at the same height, and the walls between rooms at different heights are built from both sides. Flat ground still gets a flat base.
 - **Four tiers:** Easy, Medium, Hard and Expert, each picked by weight.
 - **Defences:** code-locked doors, shotgun traps and rooftop auto turrets.
 - **Levelled loot:** each tier has its own guns, ammo, armor, clothing, resources, components, electrical items, supplies, explosives, weapon attachments, scrap and tech trash. Every base is a random mix of all of them.
@@ -168,9 +174,9 @@ Each item below shows its amount, then its chance on each draw from that table.
 | Command | Who | What it does |
 |---|---|---|
 | `/raidbase` (or `/rb`) | Players | Lists the bases, their grid square and time left |
-| `/raidbase spawn [tier] [here]` | Admins | Builds a base somewhere suitable, or in front of you |
+| `/raidbase spawn [tier] [layout] [here]` | Admins | Builds a base somewhere suitable, or in front of you. The layout is any shape name, written as one word (`octagon`, `lshape`, `fatcross`, `courtyard`); leave it out to let the variant choose. The size always comes from the variant |
 | `/raidbase clear` | Admins | Removes every raid base |
-| `rrraid.spawn [tier]` | Console, admins | Builds a base, for schedulers |
+| `rrraid.spawn [tier] [layout]` | Console, admins | Builds a base, for schedulers |
 
 ## Configuration
 
@@ -186,7 +192,9 @@ Each item below shows its amount, then its chance on each draw from that table.
 | Distance kept from player bases / players | `50` m / `80` m |
 | Items never placed in loot | `samsite`, `ammo.rocket.sam`, `ammo.rocket.mlrs` |
 
-Each entry under `Tiers` sets its walls, doors, defences, box counts, items per box, cupboard stock, loot mix and prize and boom chances. Each table under `Loot Tables` is a list of item, minimum, maximum and weight. A higher weight means the item turns up more often.
+Each tier has a `Variants` list. A variant has a name, a spawn weight, its sizes (`3x3`, `5x5`, `7x7`, `9x9` to weight; empty keeps the tier's size), its layouts (name to weight; empty allows any) and optional changes: turrets, traps, core boxes, outer boxes (`-1` keeps the tier's number), outer and core walls and doors (empty keeps the tier's), a loot amount multiplier, a prize chance change in percent points, and `Loot Mix Multipliers`, which multiply every loot table whose name ends with the given word (for example `Guns` or `Resources`). Set a variant's weight to `0` to turn it off.
+
+Each entry under `Tiers` sets its walls, doors, defences, box counts, items per box, cupboard stock, loot mix and prize and boom chances. The loot tables themselves (levels 1 to 4 for guns, ammo, armor, clothing, resources, components, electrical items, supplies, explosives, attachments and scrap, plus Prize and Boom) are built into the RogueRust extension. To change one, copy it under `Loot Table Overrides` with the same name: an override replaces the built-in table, and a new name adds one. A table is a list of item, minimum, maximum and weight; a higher weight means the item turns up more often. `Items Never Placed In Loot` lists short names that must never be given, and `*` matches anything: `ammo.rocket.*` blocks every rocket, `*.armor.*` every armour piece. It is added to the extension's shared blocklist (SAM sites and their rockets are always blocked), which covers cupboard stock as well. `Location` adds `Build In Terraces On Sloping Ground`, the largest height difference a terraced base may stand on, and the terrace step in metres. A tier or variant's `Storeys` is 1 to 3.
 
 ## Installation
 

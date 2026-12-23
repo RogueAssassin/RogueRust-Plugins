@@ -10,40 +10,49 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustDeployableRecycler", "RogueAssassin", "1.0.0")]
+    [Info("RogueRustDeployableItems", "RogueAssassin", "1.3.2")]
     [Description("Recyclers that players buy from merchants, place in their base and customise.")]
-    public sealed class RogueRustDeployableRecycler : RogueRustPlugin
+    public sealed class RogueRustDeployableItems : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private const string PluginVersion = "1.3.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
+        // Older extensions send item pictures with "skinid":0, which the game client cannot build; it disconnects the player.
+        private static readonly VersionNumber ItemPictureExtension = new VersionNumber(4, 4, 87);
 
-        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustdeployablerecycler.use";
-        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UpgradePermission = "roguerustdeployablerecycler.upgrade";
-        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string LinkPermission = "roguerustdeployablerecycler.link";
-        [RoguePermission] private const string NoCostPermission = "roguerustdeployablerecycler.nocost";
-        [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustdeployablerecycler.admin";
+        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustdeployableitems.use";
+        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UpgradePermission = "roguerustdeployableitems.upgrade";
+        [RoguePermission(Default = RoguePermissionLevel.Player)] private const string LinkPermission = "roguerustdeployableitems.link";
+        [RoguePermission] private const string NoCostPermission = "roguerustdeployableitems.nocost";
+        [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustdeployableitems.admin";
 
+        // The data file keeps the name it had before the plugin was renamed, so placed recyclers carry straight over.
         private const string DataKey = "RogueRustDeployableRecycler/recyclers";
+        private const string OldName = "RogueRustDeployableRecycler";
+        private const string OldPermissionPrefix = "roguerustdeployablerecycler.";
+        private const string PermissionPrefix = "roguerustdeployableitems.";
         private const string RecyclerPrefab = "assets/bundled/prefabs/static/recycler_static.prefab";
         private const string Marker = "rrdr";
-        private const string UiMenu = "RogueRustDeployableRecycler.Menu";
-        private const string UiShop = "RogueRustDeployableRecycler.Shop";
-        private const string UiButton = "RogueRustDeployableRecycler.Button";
+        private const string GeneratorMarker = "rrdg:1";
+        private const string UiMenu = "RogueRustDeployableItems.Menu";
+        private const string UiShop = "RogueRustDeployableItems.Shop";
+        private const string UiButton = "RogueRustDeployableItems.Button";
         private const int InputSlots = 6;
 
         private const int AccessOwner = 0;
         private const int AccessTeam = 1;
         private const int AccessBuilding = 2;
 
-        private const string ColourWindow = "0.008 0.020 0.028 0.96";
-        private const string ColourHeader = "0.012 0.035 0.045 0.97";
-        private const string ColourButtonOff = "0.025 0.060 0.072 0.98";
-        private const string ColourActive = "0.10 0.68 0.82 1";
+        // The colours of the game's own shop windows: near-black panels, grey bars and rows, white text, an orange buy
+        // button, a red close button and the green stripe the shop puts beside a row.
+        private const string ColourWindow = "0.055 0.055 0.060 0.97";
+        private const string ColourHeader = "0.27 0.27 0.26 0.95";
+        private const string ColourButtonOff = "0.17 0.17 0.16 0.96";
+        private const string ColourActive = "0.43 0.57 0.17 1";
         private const string ColourBrand = "0.95 0.42 0.12 1";
-        private const string ColourDanger = "0.70 0.15 0.13 1";
-        private const string ColourText = "0.92 0.95 0.96 1";
-        private const string ColourMuted = "0.58 0.68 0.72 1";
+        private const string ColourDanger = "0.78 0.10 0.12 1";
+        private const string ColourText = "0.95 0.95 0.93 1";
+        private const string ColourMuted = "0.72 0.72 0.70 1";
 
         // The item categories a player can tell their recycler to leave alone.
         private static readonly ItemCategory[] KeepChoices =
@@ -83,6 +92,7 @@ namespace Oxide.Plugins
         {
             [JsonProperty("General", Order = 10)] public GeneralSettings General = new GeneralSettings();
             [JsonProperty("Recycler Item", Order = 20)] public ItemSettings Item = new ItemSettings();
+            [JsonProperty("Test Generator", Order = 25)] public GeneratorSettings Generator = new GeneratorSettings();
             [JsonProperty("Merchants", Order = 30)] public MerchantSettings Merchants = new MerchantSettings();
             [JsonProperty("Placement", Order = 40)] public PlacementSettings Placement = new PlacementSettings();
             [JsonProperty("Speed Upgrades (First Entry Is The Starting Speed)", Order = 50)]
@@ -111,7 +121,7 @@ namespace Oxide.Plugins
             [JsonProperty("Chat Prefix")] public string Prefix = "<color=#1AADD1>[Recycler]</color> ";
             [JsonProperty("Most Recyclers Each Player May Have Placed (0 = No Limit)")] public int Limit = 1;
             [JsonProperty("Higher Limits By Permission (Permission Name To Limit)")]
-            public Dictionary<string, int> Limits = new Dictionary<string, int> { ["roguerustdeployablerecycler.vip"] = 3 };
+            public Dictionary<string, int> Limits = new Dictionary<string, int> { ["roguerustdeployableitems.vip"] = 3 };
             [JsonProperty("Furthest Distance A Box Can Be Linked From (Metres)")] public float LinkRange = 6f;
         }
 
@@ -122,6 +132,23 @@ namespace Oxide.Plugins
             [JsonProperty("Item Skin Id (Sets The Inventory Picture, 0 = Plain Box)")] public ulong SkinId = 2406283172UL;
             [JsonProperty("Price (Item Shortname To Amount)")]
             public Dictionary<string, int> Price = new Dictionary<string, int> { ["scrap"] = 750, ["metal.refined"] = 15 };
+        }
+
+        private sealed class GeneratorSettings
+        {
+            [JsonProperty("Sell It In The Shop")] public bool Enabled = true;
+            [JsonProperty("Deployable Item Shortname")] public string Shortname = "electric.generator.small";
+            [JsonProperty("Name Shown On The Item")] public string Name = "Test Generator";
+            [JsonProperty("Item Skin Id (0 = Plain)")] public ulong SkinId = 0UL;
+            [JsonProperty("Picture Shown In The Shop (Item Shortname, Empty = The Item Itself)")] public string Picture = "electric.fuelgenerator.small";
+            [JsonProperty("Amount Sold Each Time")] public int Amount = 1;
+            [JsonProperty("Price (Item Shortname To Amount)")]
+            public Dictionary<string, int> Price = new Dictionary<string, int> { ["scrap"] = 15000, ["lowgradefuel"] = 5000, ["sheetmetal"] = 20 };
+            [JsonProperty("Most Each Player May Have Placed (0 = No Limit)")] public int Limit = 2;
+            [JsonProperty("Higher Limits By Permission (Permission Name To Limit)")]
+            public Dictionary<string, int> Limits = new Dictionary<string, int> { ["roguerustdeployableitems.vip"] = 4 };
+            [JsonProperty("Must Be Placed On A Building Block")] public bool RequireBuildingBlock = true;
+            [JsonProperty("Who Can Pick It Up (0 = Owner Only, 1 = Owner And Team, 2 = Anyone With Building Privilege)")] public int PickUp = 1;
         }
 
         private sealed class MerchantSettings
@@ -147,6 +174,8 @@ namespace Oxide.Plugins
         private sealed class RecyclerData
         {
             public Dictionary<ulong, Record> Recyclers = new Dictionary<ulong, Record>();
+            // Placed Test Generators: entity id to the player who placed it.
+            public Dictionary<ulong, ulong> Generators = new Dictionary<ulong, ulong>();
         }
 
         private sealed class Record
@@ -168,8 +197,39 @@ namespace Oxide.Plugins
             SaveConfig();
         }
 
+        // Before the rename this plugin was called RogueRustDeployableRecycler. On the first load under the new name its
+        // settings file is copied across (the old file is left where it is), so nothing has to be set up again.
+        private void CarryOverOldConfig()
+        {
+            try
+            {
+                string directory = Interface.Oxide.ConfigDirectory;
+                string current = System.IO.Path.Combine(directory, Name + ".json");
+                string old = System.IO.Path.Combine(directory, OldName + ".json");
+                if (!System.IO.File.Exists(current) && System.IO.File.Exists(old))
+                {
+                    System.IO.File.Copy(old, current);
+                    LogInformation("Configuration", "Copied the settings from " + OldName + ".json.");
+                }
+            }
+            catch (Exception exception) { LogError("Configuration", "Could not copy the old settings: " + exception.Message); }
+        }
+
+        // Permissions granted under the old names keep working, so nobody loses access when the plugin is renamed.
+        private new bool HasPermission(BasePlayer player, string name)
+        {
+            if (base.HasPermission(player, name)) return true;
+            if (name == null) return false;
+            if (name.StartsWith(PermissionPrefix, StringComparison.OrdinalIgnoreCase))
+                return base.HasPermission(player, OldPermissionPrefix + name.Substring(PermissionPrefix.Length));
+            if (name.StartsWith(OldPermissionPrefix, StringComparison.OrdinalIgnoreCase))
+                return base.HasPermission(player, PermissionPrefix + name.Substring(OldPermissionPrefix.Length));
+            return false;
+        }
+
         protected override void LoadConfig()
         {
+            CarryOverOldConfig();
             base.LoadConfig();
             // RogueRust config standard: replace pre-initialized collections instead of appending loaded values.
             Config.Settings.ObjectCreationHandling = ObjectCreationHandling.Replace;
@@ -190,6 +250,13 @@ namespace Oxide.Plugins
             if (_config.General == null) _config.General = fallback.General;
             if (_config.Item == null) _config.Item = fallback.Item;
             if (_config.Merchants == null) _config.Merchants = fallback.Merchants;
+            if (_config.Generator == null) _config.Generator = fallback.Generator;
+            if (_config.Generator.Price == null) _config.Generator.Price = fallback.Generator.Price;
+            if (_config.Generator.Limits == null) _config.Generator.Limits = fallback.Generator.Limits;
+            if (string.IsNullOrWhiteSpace(_config.Generator.Shortname)) _config.Generator.Shortname = fallback.Generator.Shortname;
+            _config.Generator.Amount = Mathf.Clamp(_config.Generator.Amount, 1, 20);
+            _config.Generator.Limit = Mathf.Clamp(_config.Generator.Limit, 0, 100);
+            _config.Generator.PickUp = Mathf.Clamp(_config.Generator.PickUp, AccessOwner, AccessBuilding);
             if (_config.Placement == null) _config.Placement = fallback.Placement;
             if (_config.Speed == null || _config.Speed.Count == 0) _config.Speed = fallback.Speed;
             if (_config.Efficiency == null || _config.Efficiency.Count == 0) _config.Efficiency = fallback.Efficiency;
@@ -218,8 +285,14 @@ namespace Oxide.Plugins
         {
             _data = LoadData(DataKey, () => new RecyclerData()) ?? new RecyclerData();
             if (_data.Recyclers == null) _data.Recyclers = new Dictionary<ulong, Record>();
+            if (_data.Generators == null) _data.Generators = new Dictionary<ulong, ulong>();
+            foreach (string name in _config.Generator.Limits.Keys)
+                if (name.StartsWith(PermissionPrefix, StringComparison.OrdinalIgnoreCase) && !permission.PermissionExists(name))
+                    permission.RegisterPermission(name, this);
             foreach (string name in _config.General.Limits.Keys)
-                if (name.StartsWith("roguerustdeployablerecycler.", StringComparison.OrdinalIgnoreCase) && !permission.PermissionExists(name))
+                // Names from the old plugin cannot be registered here (Oxide wants this plugin's own prefix), but the check in
+                // HasPermission still honours them.
+                if (name.StartsWith(PermissionPrefix, StringComparison.OrdinalIgnoreCase) && !permission.PermissionExists(name))
                     permission.RegisterPermission(name, this);
             cmd.AddConsoleCommand("rrdr.give", this, nameof(GiveConsoleCommand));
             LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
@@ -252,6 +325,7 @@ namespace Oxide.Plugins
         {
             // Entity ids start again on a new map, so old records would point at unrelated entities.
             _data.Recyclers.Clear();
+            _data.Generators.Clear();
             Save();
         }
 
@@ -310,20 +384,174 @@ namespace Oxide.Plugins
 
         private void ShowShop(BasePlayer player)
         {
+            bool generator = GeneratorSold();
+            int rows = generator ? 2 : 1;
             RogueUiDocument ui = CreateUi(UiShop);
-            // Sits on top of the game's vending window and is the same width. That window is placed from the
-            // bottom centre of the screen, so anchoring the same way keeps the two lined up at any size.
-            ui.Panel(UiShop, "Overlay", new RogueUiRect("0.5 0", "0.5 0", "192.7 586", "572.7 662"), ColourWindow, true);
+            // Sits in the empty space above the inventory, 380 wide and 76 high for each item sold. The game places its own
+            // windows from the bottom centre of the screen, so anchoring the same way keeps it lined up at any size.
+            string bottom = (663 - rows * 76).ToString(CultureInfo.InvariantCulture);
+            ui.Panel(UiShop, "Overlay", new RogueUiRect("0.5 0", "0.5 0", "-198 " + bottom, "182 663"), ColourWindow, true);
+            // A rectangle inside one row of the panel, given as fractions of that row.
+            Func<int, float, float, float, float, RogueUiRect> at = (row, x0, y0, x1, y1) =>
+                Rect(x0, (rows - 1 - row + y0) / rows, x1, (rows - 1 - row + y1) / rows);
+
             ItemDefinition box = ItemManager.FindItemDefinition(_config.Item.Shortname);
-            if (box != null) ui.ItemIcon("rrdr.shop.icon", UiShop, Rect(0.02f, 0.07f, 0.18f, 0.93f), box.itemid, _config.Item.SkinId);
-            ui.Label("rrdr.shop.title", UiShop, Rect(0.20f, 0.52f, 0.68f, 0.92f), _config.Item.Name, 13, ColourText, "MiddleLeft");
-            ui.Label("rrdr.shop.price", UiShop, Rect(0.20f, 0.08f, 0.68f, 0.50f),
-                Message("Shop.Price", player) + " " + Describe(_config.Item.Price), 10, ColourMuted, "MiddleLeft");
-            ui.Button("rrdr.shop.buy", UiShop, Rect(0.70f, 0.12f, 0.975f, 0.58f), Message("Shop.Buy", player),
+            if (box != null) ui.ItemIcon("rrdr.shop.icon", UiShop, at(0, 0.02f, 0.07f, 0.18f, 0.93f), box.itemid, _config.Item.SkinId);
+            ui.Label("rrdr.shop.title", UiShop, at(0, 0.20f, 0.52f, 0.68f, 0.92f), _config.Item.Name, 13, ColourText, "MiddleLeft");
+            ui.Label("rrdr.shop.price", UiShop, at(0, 0.20f, 0.08f, 0.68f, 0.50f),
+                Message("Shop.Price", player) + " " + Describe(_config.Item.Price), 10, ColourText, "MiddleLeft");
+            ui.Button("rrdr.shop.buy", UiShop, at(0, 0.70f, 0.12f, 0.975f, 0.58f), Message("Shop.Buy", player),
                 UiActionCallback(player, "shop.buy", () => Buy(player)), ColourBrand, 12);
-            ui.Button("rrdr.shop.close", UiShop, Rect(0.925f, 0.66f, 0.975f, 0.92f), "×",
+            ui.Button("rrdr.shop.close", UiShop, at(0, 0.925f, 0.66f, 0.975f, 0.92f), "\u00d7",
                 UiActionCallback(player, "shop.close", () => DestroyUi(player, UiShop)), ColourDanger, 13);
+
+            if (generator)
+            {
+                ui.Panel("rrdr.shop.line", UiShop, at(1, 0.02f, 0.99f, 0.98f, 1.0f), ColourHeader);
+                string pictureName = string.IsNullOrWhiteSpace(_config.Generator.Picture) ? _config.Generator.Shortname : _config.Generator.Picture;
+                ItemDefinition picture = ItemManager.FindItemDefinition(pictureName);
+                if (picture != null)
+                    ui.ItemIcon("rrdr.shop.gen.icon", UiShop, at(1, 0.02f, 0.07f, 0.18f, 0.93f), picture.itemid,
+                        string.IsNullOrWhiteSpace(_config.Generator.Picture) ? _config.Generator.SkinId : 0UL);
+                ui.Label("rrdr.shop.gen.title", UiShop, at(1, 0.20f, 0.52f, 0.68f, 0.92f),
+                    _config.Generator.Name + (_config.Generator.Amount > 1 ? " x" + _config.Generator.Amount : string.Empty), 13, ColourText, "MiddleLeft");
+                ui.Label("rrdr.shop.gen.price", UiShop, at(1, 0.20f, 0.08f, 0.68f, 0.50f),
+                    Message("Shop.Price", player) + " " + Describe(_config.Generator.Price), 9, ColourText, "MiddleLeft");
+                ui.Button("rrdr.shop.gen.buy", UiShop, at(1, 0.70f, 0.12f, 0.975f, 0.58f), Message("Shop.BuyGenerator", player),
+                    UiActionCallback(player, "shop.buygenerator", () => BuyGenerator(player)), ColourBrand, 12);
+            }
             ShowUi(player, ui);
+        }
+
+        private bool GeneratorSold()
+        {
+            return _config.Generator.Enabled && RogueRustExtension.CurrentVersion >= ItemPictureExtension &&
+                   ItemManager.FindItemDefinition(_config.Generator.Shortname) != null;
+        }
+
+        private void BuyGenerator(BasePlayer player)
+        {
+            if (!_ready || player == null || !player.IsConnected || !HasPermission(player, UsePermission) || !GeneratorSold()) return;
+            var items = new List<Item>();
+            for (int i = 0; i < _config.Generator.Amount; i++)
+            {
+                Item item = CreateGeneratorItem();
+                if (item != null) items.Add(item);
+            }
+            if (items.Count == 0)
+            {
+                LogError("Shop", "'" + _config.Generator.Shortname + "' is not an item. Check the Test Generator settings.");
+                return;
+            }
+            if (!TryPay(player, _config.Generator.Price))
+            {
+                foreach (Item item in items) item.Remove();
+                return;
+            }
+            foreach (Item item in items) player.GiveItem(item);
+            Reply(player, "Shop.BoughtGenerator");
+        }
+
+        // One item per generator. The marker is how placing it is recognised, so the limit and floor rules apply to it.
+        private Item CreateGeneratorItem()
+        {
+            Item item = ItemManager.CreateByName(_config.Generator.Shortname, 1, _config.Generator.SkinId);
+            if (item == null) return null;
+            if (!string.IsNullOrWhiteSpace(_config.Generator.Name)) item.name = _config.Generator.Name;
+            item.text = GeneratorMarker;
+            item.MarkDirty();
+            return item;
+        }
+
+        private int GeneratorsPlacedBy(ulong owner)
+        {
+            var gone = new List<ulong>();
+            int count = 0;
+            foreach (KeyValuePair<ulong, ulong> pair in _data.Generators)
+            {
+                if (Find<BaseEntity>(pair.Key) == null) gone.Add(pair.Key);
+                else if (pair.Value == owner) count++;
+            }
+            if (gone.Count != 0)
+            {
+                foreach (ulong id in gone) _data.Generators.Remove(id);
+                Save();
+            }
+            return count;
+        }
+
+        private int GeneratorLimitFor(BasePlayer player)
+        {
+            int limit = _config.Generator.Limit;
+            if (limit == 0) return 0;
+            foreach (KeyValuePair<string, int> entry in _config.Generator.Limits)
+            {
+                if (!HasPermission(player, entry.Key)) continue;
+                if (entry.Value == 0) return 0;
+                limit = Math.Max(limit, entry.Value);
+            }
+            return limit;
+        }
+
+        private string GeneratorProblem(BasePlayer player, Vector3 position)
+        {
+            if (!HasPermission(player, UsePermission)) return "Error.NoPermission";
+            int limit = GeneratorLimitFor(player);
+            if (limit != 0 && GeneratorsPlacedBy(player.userID) >= limit) return "Error.GeneratorLimit";
+            if (player.IsBuildingBlocked()) return "Error.BuildingBlocked";
+            if (!_config.Generator.RequireBuildingBlock) return null;
+            return HasFloor(position) ? null : "Error.NeedsFloor";
+        }
+
+        private void GeneratorBuilt(Planner planner, GameObject gameObject)
+        {
+            BasePlayer player = planner.GetOwnerPlayer();
+            BaseEntity entity = gameObject.ToBaseEntity();
+            if (player == null || entity == null) return;
+            NextTick(() =>
+            {
+                if (entity == null || entity.IsDestroyed || entity.net == null || player == null) return;
+                string problem = GeneratorProblem(player, entity.transform.position);
+                if (problem == null)
+                {
+                    _data.Generators[entity.net.ID.Value] = player.userID;
+                    Save();
+                    return;
+                }
+                entity.Kill();
+                Item refund = CreateGeneratorItem();
+                if (refund != null) player.GiveItem(refund);
+                Reply(player, problem);
+            });
+        }
+
+        private bool MayPickUpGenerator(BasePlayer player, BaseEntity entity, ulong owner)
+        {
+            if (player.userID == owner || HasPermission(player, AdminPermission)) return true;
+            if (_config.Generator.PickUp == AccessTeam)
+                return player.Team != null && player.Team.members.Contains(owner);
+            return _config.Generator.PickUp == AccessBuilding && player.IsBuildingAuthed(entity.WorldSpaceBounds());
+        }
+
+        // A placed Test Generator is picked up by this plugin, so the item comes back with its marker and can be placed under the same rules.
+        private object CanPickupEntity(BasePlayer player, BaseEntity entity)
+        {
+            ulong owner;
+            if (!_ready || player == null || entity == null || entity.net == null || _data.Generators.Count == 0 ||
+                !_data.Generators.TryGetValue(entity.net.ID.Value, out owner)) return null;
+            if (!MayPickUpGenerator(player, entity, owner))
+            {
+                Reply(player, "Error.NoAccess");
+                return false;
+            }
+            Item item = CreateGeneratorItem();
+            if (item == null) return null;
+            _data.Generators.Remove(entity.net.ID.Value);
+            Save();
+            entity.Kill();
+            player.GiveItem(item);
+            Reply(player, "GeneratorPickedUp");
+            return false;
         }
 
         private void Buy(BasePlayer player)
@@ -355,6 +583,7 @@ namespace Oxide.Plugins
         {
             if (!_ready || planner == null || gameObject == null) return;
             Item item = planner.GetItem();
+            if (item?.text != null && item.text == GeneratorMarker) { GeneratorBuilt(planner, gameObject); return; }
             if (item?.text == null || !item.text.StartsWith(Marker + ":", StringComparison.Ordinal)) return;
             BasePlayer player = planner.GetOwnerPlayer();
             BaseEntity box = gameObject.ToBaseEntity();
@@ -864,6 +1093,7 @@ namespace Oxide.Plugins
             RogueUiDocument ui = CreateUi(UiMenu);
             ui.Panel(UiMenu, "Overlay", new RogueUiRect("0.5 0.5", "0.5 0.5", "-282 -230", "282 245"), ColourWindow, true);
             ui.Panel("rrdr.header", UiMenu, Rect(0f, 0.90f, 1f, 1f), ColourHeader);
+            ui.Panel("rrdr.stripe", UiMenu, Rect(0f, 0f, 0.008f, 0.90f), ColourActive);
             ui.Label("rrdr.title", "rrdr.header", Rect(0.03f, 0f, 0.85f, 1f), _config.Item.Name, 16, ColourText, "MiddleLeft");
             ui.Button("rrdr.close", "rrdr.header", Rect(0.93f, 0.18f, 0.98f, 0.82f), "×",
                 UiActionCallback(player, "close", () => { _menuFor.Remove(player.userID); DestroyUi(player, UiMenu); }), ColourDanger, 15);
@@ -1081,7 +1311,13 @@ namespace Oxide.Plugins
         {
             if (price == null || price.Count == 0) return "Free";
             return string.Join(", ", price.Select(entry =>
-                entry.Value + " " + (ItemManager.FindItemDefinition(entry.Key)?.displayName.english ?? entry.Key)));
+                Short(entry.Value) + " " + (ItemManager.FindItemDefinition(entry.Key)?.displayName.english ?? entry.Key)));
+        }
+
+        // Whole thousands are written as 15K, so a long price still fits on the buy panel.
+        private static string Short(int amount)
+        {
+            return amount >= 1000 && amount % 1000 == 0 ? (amount / 1000).ToString(CultureInfo.InvariantCulture) + "K" : amount.ToString(CultureInfo.InvariantCulture);
         }
 
         private static RogueUiRect Rect(float minX, float minY, float maxX, float maxY)
@@ -1107,6 +1343,10 @@ namespace Oxide.Plugins
                 {
                     ["Shop.Price"] = "Price:",
                     ["Shop.Buy"] = "Buy recycler",
+                    ["Shop.BuyGenerator"] = "Buy generator",
+                    ["Shop.BoughtGenerator"] = "You bought a Test Generator. Place it on a floor in your base.",
+                    ["GeneratorPickedUp"] = "Test Generator picked up.",
+                    ["Error.GeneratorLimit"] = "You already have as many Test Generators as you are allowed.",
                     ["Shop.Bought"] = "You bought a recycler. Place it on a floor in your base.",
                     ["Placed"] = "Recycler placed. Hit it with a hammer, or look at it and type /recycler, to set it up.",
                     ["PickedUp"] = "Recycler picked up. Its upgrades are kept.",
@@ -1140,7 +1380,7 @@ namespace Oxide.Plugins
                     ["Error.NoAccess"] = "You cannot use that.",
                     ["Error.Limit"] = "You already have as many recyclers as you are allowed.",
                     ["Error.BuildingBlocked"] = "You need building privilege here.",
-                    ["Error.NeedsFloor"] = "Place the recycler on a floor or foundation.",
+                    ["Error.NeedsFloor"] = "Place it on a floor or foundation.",
                     ["Error.NoRemove"] = "Placed recyclers cannot be removed. Use Pick up in the recycler settings.",
                     ["Error.NotEmpty"] = "Empty the recycler before picking it up.",
                     ["Error.TooFar"] = "That box is too far away (limit {0} metres).",
