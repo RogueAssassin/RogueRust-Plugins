@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.2.1`  
+**Version:** `1.3.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.3.0:** Team and clan members no longer get the code keypad. The game client decides to show the keypad from the lock's own lists before the server is asked, so the open check alone could not remove it. Allies who come within 8 metres of a code lock are now added to its guest list (this opens the lock but does not let them change the code) and are taken off again when they leave the team or clan, or the owner turns sharing off. New setting `Code Locks Stop Asking Team And Clan Members For The Code`. Only entries added by this plugin are ever removed.
 - **1.2.1:** New admin command `/lockwhy`: look at a lock and it says in chat who owns it, whether they are online, whether they share, and whether you count as their team or clan, so a lock that still asks for the code can be explained.
 - **1.2.0:** Auto turrets no longer fire at your team or clan. A turret asks the plugin before it picks a player, and holds fire on the owner's allies when the owner shares cupboards (the same choice as tool cupboard sharing, so `/teamaccess off` turns it off). It does not change the turret's own authorised list. New setting: `Turrets Hold Fire On Team And Clan Members`.
 - **1.1.1:** Locker now asks RaidBases before opening a lock for an ally, so a raid base can never be opened through team or clan sharing, even if one were given an owner. No change for normal bases.
