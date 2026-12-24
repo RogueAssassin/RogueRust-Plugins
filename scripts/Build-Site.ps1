@@ -32,7 +32,7 @@ $categories = [ordered]@{
     'Building and base'       = @{ Blurb = 'Build, defend, lock and manage a base.'; Plugins = @('RogueRustBuildingManager', 'RogueRustDeployableItems', 'RogueRustFurnaceSplitter', 'RogueRustLocker', 'RogueRustRemovalTool') }
     'Information and chat'    = @{ Blurb = 'What players read and see in game.'; Plugins = @('RogueRustCustomPlayerMessages', 'RogueRustDeathNotes', 'RogueRustServerInfo') }
     'Players and progression' = @{ Blurb = 'Skins, blueprints, crafting and where players spawn.'; Plugins = @('RogueRustBlueprintManager', 'RogueRustCraftingController', 'RogueRustRandoSpawns', 'RogueRustSkins') }
-    'Server tuning'           = @{ Blurb = 'Limits and optimisations that keep the server steady.'; Plugins = @('RogueRustFuelStackOptimizer', 'RogueRustTurretLimitOverride') }
+    'Server tuning'           = @{ Blurb = 'Limits and optimisations that keep the server steady.'; Plugins = @('RogueRustFuelStackOptimizer', 'RogueRustStackGuard', 'RogueRustTurretLimitOverride') }
     'World'                   = @{ Blurb = 'The day and night cycle and the power grid.'; Plugins = @('RogueRustDayNightScheduler', 'RogueRustGridPower') }
     'World events'            = @{ Blurb = 'Things that happen out on the map.'; Plugins = @('RogueRustEventDirector', 'RogueRustHackableCrateTracker', 'RogueRustHeliCrash', 'RogueRustHeliLeashControl', 'RogueRustRaidBases') }
 }

@@ -32,6 +32,7 @@ The collection has a source-verification and documentation release gate. See [RE
 - [RogueRustHeliLeashControl](RogueRustHeliLeashControl.md)
 - [RogueRustRandoSpawns](RogueRustRandoSpawns.md)
 - [RogueRustRemovalTool](RogueRustRemovalTool.md)
+- [RogueRustStackGuard](RogueRustStackGuard.md)
 - [RogueRustServerInfo](RogueRustServerInfo.md)
 - [RogueRustServerRestarter](RogueRustServerRestarter.md)
 - [RogueRustSkins](RogueRustSkins.md)

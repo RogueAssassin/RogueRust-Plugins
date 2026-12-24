@@ -58,6 +58,7 @@ Full source-level documentation pass completed for all current plugin pages:
 - [RogueRustHeliLeashControl](RogueRustHeliLeashControl.md)
 - [RogueRustRandoSpawns](RogueRustRandoSpawns.md)
 - [RogueRustRemovalTool](RogueRustRemovalTool.md)
+- [RogueRustStackGuard](RogueRustStackGuard.md)
 - [RogueRustServerRestarter](RogueRustServerRestarter.md)
 - [RogueRustSkins](RogueRustSkins.md)
 - [RogueRustTurretLimitOverride](RogueRustTurretLimitOverride.md)
