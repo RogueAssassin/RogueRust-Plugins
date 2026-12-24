@@ -6,13 +6,13 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustStackGuard", "RogueAssassin", "1.1.0")]
+    [Info("RogueRustStackGuard", "RogueAssassin", "1.1.1")]
     [Description("Stops items that hold other items from being merged into a stack, which would destroy what is inside them.")]
     public sealed class RogueRustStackGuard : RogueRustPlugin
     {
-        private const string PluginVersion = "1.1.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
-        private const string AdminPermission = "roguerauststackguard.admin";
+        private const string PluginVersion = "1.1.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 1);
+        private const string AdminPermission = "rogueruststackguard.admin";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermissionDeclaration = AdminPermission;
 
         private Configuration _config;
