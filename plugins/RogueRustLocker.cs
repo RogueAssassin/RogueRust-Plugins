@@ -11,12 +11,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.3.0")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.3.1")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.3.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 0);
+        private const string PluginVersion = "1.3.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -193,6 +193,7 @@ namespace Oxide.Plugins
             if (_ready) SaveData(DataKey, _data);
             _cupboards.Clear();
             _clans.Clear();
+            _scanAllies.Clear();
         }
 
         private void Save()
@@ -376,12 +377,17 @@ namespace Oxide.Plugins
         }
 
         // The cheap checks first: the owner's choice, then the team or clan, then the permission.
-        private bool Entitled(ulong ownerId, ulong userId, BaseLock baseLock)
+        private bool Allied(ulong ownerId, ulong userId)
         {
             if (ownerId == 0UL || ownerId == userId) return false;
             if (!Read(ownerId).ShareLocks) return false;
             if (!Locks.AreAllies(userId, ownerId, _config.Sharing.Teams, _config.Sharing.Clans)) return false;
-            if (!HasUse(ownerId)) return false;
+            return HasUse(ownerId);
+        }
+
+        private bool Entitled(ulong ownerId, ulong userId, BaseLock baseLock)
+        {
+            if (!Allied(ownerId, userId)) return false;
             // Raid bases are opened with explosives and nothing else. RaidBases answers this hook; the lock's
             // owner is normally 0 there, so this only matters if a raid base is ever given an owner.
             return Interface.CallHook("IsRaidBaseEntity", baseLock) == null;
@@ -391,11 +397,14 @@ namespace Oxide.Plugins
         // so the hook above cannot remove the prompt. Allies who come near a code lock are added to its guest list
         // (which opens the lock but does not let them change the code), and are taken off again when they stop being allies.
         private const float GuestRadius = 8f;
+        // One scan asks the same owner and player question for every lock nearby, so the answer is kept for that scan only.
+        private readonly Dictionary<PairKey, bool> _scanAllies = new Dictionary<PairKey, bool>();
 
         private void GuestScan()
         {
             if (!_ready || !_config.Sharing.Locks || !_config.Sharing.CodeGuests) return;
             int mask = LayerMask.GetMask("Deployed");
+            _scanAllies.Clear();
             List<CodeLock> found = Pool.Get<List<CodeLock>>();
             try
             {
@@ -420,7 +429,12 @@ namespace Oxide.Plugins
         {
             if (codeLock == null || codeLock.IsDestroyed || codeLock.net == null || !codeLock.hasCode) return;
             if (codeLock.guestPlayers.Contains(userId) || codeLock.whitelistPlayers.Contains(userId)) return;
-            if (!Entitled(LockOwner(codeLock), userId, codeLock)) return;
+            ulong owner = LockOwner(codeLock);
+            if (owner == 0UL || owner == userId) return;
+            bool allied;
+            var pair = new PairKey(owner, userId);
+            if (!_scanAllies.TryGetValue(pair, out allied)) _scanAllies[pair] = allied = Allied(owner, userId);
+            if (!allied || Interface.CallHook("IsRaidBaseEntity", codeLock) != null) return;
 
             codeLock.guestPlayers.Add(userId);
             ulong id = codeLock.net.ID.Value;
