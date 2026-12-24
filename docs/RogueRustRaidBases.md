@@ -2,14 +2,16 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.5.1`  
+**Version:** `1.6.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
-**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.87 or newer
+**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.89 or newer
 
 [Plugin source](../plugins/RogueRustRaidBases.cs) · [Back to plugin catalogue](../README.md)
 
 ## Recent Changes
+
+- **1.6.0:** The explosives it costs to get in are put back. For every base the plugin works out the cheapest way through each door on the way in (rockets, satchels, C4 or beancans, from the doors' real health and the explosives' real damage), turns that into sulfur, and puts back a percentage of it in the core boxes: Easy 100%, Medium 125%, Hard 150%, Expert 200%. A loot counter above the hotbar shows each nearby player how many items are left in the base and turns to "cleared" at zero. Ten new layouts and indoor guard turrets (RogueRust 4.4.89). Doors get tougher the deeper you go, decoy doors lead into trapped side rooms, indoor guard turrets stay off until the base is first attacked, and every core holds a guaranteed share of loot. Older variant settings are replaced by the new defaults once (the old file is kept as `.1.5.bak`).
 
 - **1.5.1:** Bases on sloping ground are checked before they are built: a plan is thrown away if the terrain would come up through a floor or an item would stand under the ground, and another place is tried. The way in is put where the doorstep is closest to the ground outside, with a stair outside the door when it is more than a step up (and no entrance is used that a stair cannot reach, such as the edge of a cliff). The log line for each base says if anything ended up below the ground. The default for the largest height difference under a terraced base is now 3.5 m (a 3.5 m setting is lowered once).
 - **1.5.0:** Bases come in four sizes (3x3, 5x5, 7x7 and 9x9) and ten shapes: square ring, cross, fat cross, L-shape, T-shape, H-shape, octagon, diamond, diagonal and courtyard. They can have up to three storeys, and on sloping ground they are built in terraces that follow the land instead of needing a flat spot. The floor plans, doors, site finding, loot tables and blocklist now live in the RogueRust extension (4.4.87), so the plugin is about half the size it was and the plans are unit tested. Each variant lists its sizes and shapes by weight; Hard and Expert variants reach 7x7 and 9x9 and several have upper storeys. Bigger bases hold more traps, boxes and turrets, and when there is not enough room for a big base a smaller one is built instead. The loot tables are no longer written to your config; only the ones you change are kept, under `Loot Table Overrides`, and tables you had already edited are carried over. `Items Never Placed In Loot` now takes patterns such as `ammo.rocket.*`. The old file is kept beside the new one as `.1.4.bak`.
@@ -23,11 +25,17 @@
 ## Features
 
 - **Generated bases:** a core room with the tool cupboard and loot, behind one or two layers of walled rooms. There is one door from outside and one into each room on the way in, so there is no straight run to the core. Rooms off that path have no door at all: they are sealed, and the only way in is through a wall.
-- **Ten shapes in four sizes:** square ring, cross, fat cross, L-shape, T-shape, H-shape, octagon, diamond, diagonal and courtyard, at 3x3, 5x5, 7x7 and 9x9. Rooms get deeper towards the core. There is one way in from outside; rooms off the path to the core are sealed, so a base is a puzzle of doors and walls. The core is always inside the building, and every outer wall, foundation and roof piece uses the tier's outer material, so nothing on the outside shows where the core is.
+- **Twenty shapes in four sizes (ten more with RogueRust 4.4.89: U-shape, windmill, wedge, cloister, S-shape, four towers, long hall, hook, C-shape and comb):** square ring, cross, fat cross, L-shape, T-shape, H-shape, octagon, diamond, diagonal and courtyard, at 3x3, 5x5, 7x7 and 9x9. Rooms get deeper towards the core. There is one way in from outside; rooms off the path to the core are sealed, so a base is a puzzle of doors and walls. The core is always inside the building, and every outer wall, foundation and roof piece uses the tier's outer material, so nothing on the outside shows where the core is.
 - **Variants (a surprise):** every tier has variants such as Trapper, Fortress, Vault and Warchest. Each changes some of the defences, walls, loot lean or prize chance and chooses its floor plans by weight. The chat notice and map marker show only the tier, so players find out when they get there. Admins can see the variant and layout in the server log.
 - **Multi-level and terraced:** a variant can add one or two sealed upper storeys over some of the rooms (never the core), with roof turrets and boxes up there; they are reached by blowing through a floor. On sloping ground, up to the terrace limit in `Location`, the base is built in rooms that follow the land in steps, each room at one height. The way in to the core never needs a step: doors only join rooms at the same height, and the walls between rooms at different heights are built from both sides. Flat ground still gets a flat base.
 - **Four tiers:** Easy, Medium, Hard and Expert, each picked by weight.
-- **Defences:** code-locked doors, shotgun traps and rooftop auto turrets.
+- **Defences:** code-locked doors, shotgun traps and auto turrets. Half the turrets stand indoors facing a doorway, hidden until the door is open; the rest are roof sentries, the first watching the way in and the others spread as far apart as they can be (RogueRust 4.4.89).
+- **Tougher the deeper you go:** the doors between the entrance and the core use their own grade (Metal on Easy and Medium, Armoured on Hard and Expert).
+- **Decoy doors:** Medium, Hard and Expert bases have one or two extra doors into side rooms that are not the way in. Each hides a shotgun trap facing the door and a box. Never part of the way to the core, and never counted in the explosives that are put back.
+- **Sleeping guards:** the indoor guard turrets are switched off until the first hit on any part of the base, then power up together. Roof sentries are always on. The setting is under General.
+- **Guaranteed loot:** each tier always puts a fixed share in a core box (scrap, ammunition, refined metal, and at the top gears and tech parts) on top of the rolls.
+- **Boom comes back:** the cost of blasting through every door on the way in is returned in the core boxes, more for harder tiers, so a raid never loses explosives overall. `/raidbase cost` shows the sums.
+- **Loot counter:** each player near a base sees "N of M items left" just above their hotbar, and "cleared" when it is empty. Nobody else sees it. It can be turned off and its range changed.
 - **Levelled loot:** each tier has its own guns, ammo, armor, clothing, resources, components, electrical items, supplies, explosives, weapon attachments, scrap and tech trash. Every base is a random mix of all of them.
 - **Stocked cupboards:** every base has a tool cupboard with building resources to match its tier.
 - **Prize loot:** attachments such as the Military Silencer and Variable Zoom Scope, rolled once per base and placed in the core.
@@ -176,6 +184,7 @@ Each item below shows its amount, then its chance on each draw from that table.
 | `/raidbase` (or `/rb`) | Players | Lists the bases, their grid square and time left |
 | `/raidbase spawn [tier] [layout] [here]` | Admins | Builds a base somewhere suitable, or in front of you. The layout is any shape name, written as one word (`octagon`, `lshape`, `fatcross`, `courtyard`); leave it out to let the variant choose. The size always comes from the variant |
 | `/raidbase clear` | Admins | Removes every raid base |
+| `/raidbase cost` | Admins | For each base: its doors, how many rockets, satchels or C4 each takes, the explosives put back and the items left |
 | `rrraid.spawn [tier] [layout]` | Console, admins | Builds a base, for schedulers |
 
 ## Configuration

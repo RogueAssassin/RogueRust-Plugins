@@ -2,7 +2,7 @@
 
 > Stops items that hold other items from being merged into a stack, so nothing inside them is destroyed.
 
-**Version:** `1.1.1`  
+**Version:** `1.2.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.75 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.2.0:** Skulls and heads never stack, so each stays the trophy it is. Items with different names, writing or stored data are also kept apart. Both are configurable. Stacks already merged cannot be split back into who they were.
 - **1.1.1:** Fixed the permission name, which had a typo (`roguerauststackguard.admin`) and was refused by the game's permission system. It is now `rogueruststackguard.admin`.
 - **1.1.0:** New admin command `stackguard` (chat or server console) to see whether the guard is loaded and on, and to switch it on or off without editing the file. The log shows the state at startup, and the status counts the merges it has stopped.
 - **1.0.0:** First release.
@@ -30,6 +31,8 @@ It covers stacking in inventories and storage boxes, and two dropped items mergi
 | Enabled | true | Switches the plugin on or off |
 | Do Not Stack Items That Hold Other Items | true | Hats with fuel, guns with attachments, anything with an item inside it |
 | Do Not Stack Guns With Ammo Loaded | true | A gun with rounds in its magazine |
+| Items That Never Stack | `skull.human`, `skull.wolf`, `skull`, `head.bag` | Trophy items: each one records who or what it came from |
+| Do Not Stack Items Whose Name, Writing Or Stored Data Differ | true | Renamed items, written notes and anything carrying its own data |
 
 ## Permissions and commands
 

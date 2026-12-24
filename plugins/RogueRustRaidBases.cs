@@ -11,17 +11,21 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.5.1")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.6.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.5.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 1);
-        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 87);
+        private const string PluginVersion = "1.6.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 89);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustraidbases.admin";
 
+        private const string UiCounter = "rrrb.counter";
+        private const string ColourWindow = "0.008 0.020 0.028 0.88";
+        private const string ColourText = "0.92 0.95 0.96 1";
+        private const string ColourCleared = "0.45 0.90 0.55 1";
         private const string RadiusMarkerPrefab = "assets/prefabs/tools/map/genericradiusmarker.prefab";
         private const string LabelMarkerPrefab = "assets/prefabs/deployable/vendingmachine/vending_mapmarker.prefab";
 
@@ -29,6 +33,9 @@ namespace Oxide.Plugins
         private readonly List<Base> _bases = new List<Base>();
         // Every entity of every live base, so the hooks cost one lookup.
         private readonly Dictionary<ulong, Base> _entities = new Dictionary<ulong, Base>();
+        private readonly Dictionary<int, float> _sulfur = new Dictionary<int, float>();
+        // What each player's counter currently says, so a panel is only rebuilt when the words change.
+        private readonly Dictionary<ulong, string> _counterShown = new Dictionary<ulong, string>();
         private float _nextSpawn;
         private int _sequence;
         private bool _ready;
@@ -45,6 +52,14 @@ namespace Oxide.Plugins
             public float HardExpires;
             public bool Built;
             public bool Looted;
+            public readonly List<Door> Doors = new List<Door>();
+            public readonly List<AutoTurret> Guards = new List<AutoTurret>();
+            public readonly Dictionary<int, float> FloorY = new Dictionary<int, float>();
+            public bool Dormant;
+            public int ItemsStart;
+            public int ItemsLeft;
+            public float BreachSulfur;
+            public float RefundSulfur;
             public StorageContainer Cupboard;
             public string Variant = string.Empty;
             public string Shape = string.Empty;
@@ -61,6 +76,7 @@ namespace Oxide.Plugins
             [JsonProperty("General", Order = 10)] public GeneralSettings General = new GeneralSettings();
             [JsonProperty("Schedule", Order = 20)] public ScheduleSettings Schedule = new ScheduleSettings();
             [JsonProperty("Location", Order = 30)] public LocationSettings Location = new LocationSettings();
+            [JsonProperty("Raid Cost Refund And Loot Counter", Order = 35)] public RefundSettings Refund = new RefundSettings();
             [JsonProperty("Tiers", Order = 40)] public List<Tier> Tiers = DefaultTiers();
             [JsonProperty("Loot Table Overrides (A Table Here Replaces The Built-In One Of The Same Name)", Order = 50)]
             public Dictionary<string, List<LootEntry>> Overrides = new Dictionary<string, List<LootEntry>>();
@@ -77,6 +93,7 @@ namespace Oxide.Plugins
             [JsonProperty("Chat Prefix")] public string Prefix = "<color=#F26B21>[Raid Base]</color> ";
             [JsonProperty("Announce Spawns And Removals In Chat")] public bool Announce = true;
             [JsonProperty("Show On The Map")] public bool Markers = true;
+            [JsonProperty("Indoor Guard Turrets Stay Off Until The Base Is Attacked")] public bool DormantGuards = true;
             [JsonProperty("Chance A Gun, Tool Or Clothing Item Is Skinned (Percent)")] public float SkinChance = 75f;
         }
 
@@ -90,6 +107,18 @@ namespace Oxide.Plugins
             [JsonProperty("Minutes A Base Lasts")] public float Lifetime = 60f;
             [JsonProperty("Most Extra Minutes While Players Are Still There")] public float Overtime = 30f;
             [JsonProperty("Minutes Before Removal Once Every Box Is Empty Or Destroyed")] public float LootedMinutes = 5f;
+        }
+
+        private sealed class RefundSettings
+        {
+            [JsonProperty("Put Back The Explosives It Costs To Get In (Each Tier Sets The Percent)")] public bool Enabled = true;
+            [JsonProperty("Calibration (Times The Calculated Breach Cost)")] public float Calibration = 1f;
+            [JsonProperty("Refund Items (Item To Weight)")] public Dictionary<string, float> Items = new Dictionary<string, float>
+            {
+                ["ammo.rocket.basic"] = 40f, ["explosive.satchel"] = 25f, ["explosive.timed"] = 25f, ["grenade.beancan"] = 10f
+            };
+            [JsonProperty("Show The Loot Counter Above The Hotbar")] public bool Counter = true;
+            [JsonProperty("Loot Counter Distance (Metres)")] public float CounterDistance = 70f;
         }
 
         private sealed class LocationSettings
@@ -113,6 +142,9 @@ namespace Oxide.Plugins
             [JsonProperty("Core Walls (Wood, Stone, Metal, TopTier)")] public string CoreGrade = "Stone";
             [JsonProperty("Outer Doors (Wood, Metal, Armoured)")] public string OuterDoor = "Metal";
             [JsonProperty("Core Door (Wood, Metal, Armoured)")] public string CoreDoor = "Metal";
+            [JsonProperty("Middle Doors (Between The Entrance And The Core, Empty = Same As Outer)")] public string MiddleDoor = string.Empty;
+            [JsonProperty("Decoy Doors (0-4, Into Trapped Side Rooms That Are Not The Way In)")] public int Decoys = 0;
+            [JsonProperty("Guaranteed Loot (Item To Amount, Always In A Core Box)")] public Dictionary<string, int> Reserve = new Dictionary<string, int>();
             [JsonProperty("Roof Turrets (0-8)")] public int Turrets = 0;
             [JsonProperty("Turret Weapon")] public string TurretWeapon = "pistol.semiauto";
             [JsonProperty("Turret Ammunition")] public string TurretAmmo = "ammo.pistol";
@@ -132,6 +164,7 @@ namespace Oxide.Plugins
             [JsonProperty("Prize Items")] public int PrizeItems = 1;
             [JsonProperty("Boom Table")] public string BoomTable = "Boom";
             [JsonProperty("Boom Chance Per Base (Percent)")] public float BoomChance = 0f;
+            [JsonProperty("Refund Of Breach Cost (Percent Of The Explosives Needed To Blast Through Every Door On The Way In)")] public float Refund = 100f;
             [JsonProperty("Variants (One Is Picked For Each Base, Players Are Not Told Which)")] public List<Variant> Variants = new List<Variant>();
 
             // The settings one base is built from: this tier with a variant's changes on top.
@@ -159,6 +192,8 @@ namespace Oxide.Plugins
             [JsonProperty("Core Walls (Empty = Same As Tier)")] public string CoreGrade = string.Empty;
             [JsonProperty("Outer Doors (Empty = Same As Tier)")] public string OuterDoor = string.Empty;
             [JsonProperty("Core Door (Empty = Same As Tier)")] public string CoreDoor = string.Empty;
+            [JsonProperty("Middle Doors (Empty = Same As Tier)")] public string MiddleDoor = string.Empty;
+            [JsonProperty("Decoy Doors (-1 = Same As Tier)")] public int Decoys = -1;
             [JsonProperty("Loot Amount Multiplier (Times The Tier's)")] public float Amount = 1f;
             [JsonProperty("Prize Chance Change (Percent Points)")] public float PrizeChance = 0f;
             [JsonProperty("Loot Mix Multipliers (End Of Table Name To Multiplier)")] public Dictionary<string, float> MixMultipliers = new Dictionary<string, float>();
@@ -179,33 +214,33 @@ namespace Oxide.Plugins
                     return new List<Variant>
                     {
                         new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 55f, "5x5", 45f),
-                            Layouts = Weights("Square ring", 30f, "Cross", 20f, "L-shape", 20f, "Diagonal", 15f, "Courtyard", 15f) },
-                        new Variant { Name = "Trapper", Weight = 25f, Sizes = Weights("3x3", 40f, "5x5", 60f), Traps = 3, OuterBoxes = 2,
-                            Layouts = Weights("Square ring", 20f, "L-shape", 30f, "T-shape", 25f, "Courtyard", 25f) },
+                            Layouts = Weights("Square ring", 15f, "Cross", 10f, "L-shape", 12f, "Diagonal", 8f, "Courtyard", 8f, "Long hall", 12f, "S-shape", 10f, "C-shape", 10f, "Hook", 8f, "Wedge", 7f) },
+                        new Variant { Name = "Trapper", Weight = 25f, Sizes = Weights("3x3", 40f, "5x5", 60f), Traps = 3, OuterBoxes = 2, Decoys = 1,
+                            Layouts = Weights("Square ring", 10f, "L-shape", 15f, "T-shape", 15f, "Courtyard", 12f, "Comb", 15f, "U-shape", 12f, "Hook", 11f, "C-shape", 10f) },
                         new Variant { Name = "Stash", Weight = 25f, Sizes = Weights("3x3", 50f, "5x5", 50f), CoreBoxes = 3,
                             MixMultipliers = Weights("Resources", 2f, "Components", 1.5f),
-                            Layouts = Weights("Cross", 30f, "Fat cross", 30f, "Octagon", 20f, "Diamond", 20f) }
+                            Layouts = Weights("Cross", 15f, "Fat cross", 15f, "Octagon", 10f, "Diamond", 10f, "Windmill", 15f, "Cloister", 12f, "Wedge", 12f, "Four towers", 11f) }
                     };
                 case "medium":
                     return new List<Variant>
                     {
                         new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 30f, "5x5", 55f, "7x7", 15f),
-                            Layouts = Weights("Square ring", 20f, "Cross", 15f, "Fat cross", 15f, "L-shape", 15f, "T-shape", 15f, "Octagon", 10f, "Courtyard", 10f) },
+                            Layouts = Weights("Square ring", 10f, "Cross", 8f, "Fat cross", 8f, "L-shape", 8f, "T-shape", 8f, "Octagon", 6f, "Courtyard", 6f, "U-shape", 9f, "Windmill", 9f, "S-shape", 8f, "Hook", 8f, "C-shape", 6f, "Comb", 6f) },
                         new Variant { Name = "Fortress", Weight = 25f, Sizes = Weights("5x5", 70f, "7x7", 30f), Turrets = 2, Traps = 1, Storeys = 2,
-                            Layouts = Weights("Square ring", 25f, "Octagon", 25f, "Courtyard", 30f, "H-shape", 20f) },
+                            Layouts = Weights("Square ring", 15f, "Octagon", 15f, "Courtyard", 18f, "H-shape", 12f, "Cloister", 15f, "Four towers", 13f, "U-shape", 12f) },
                         new Variant { Name = "Armoury", Weight = 25f, Sizes = Weights("3x3", 25f, "5x5", 60f, "7x7", 15f), PrizeChance = 5f,
                             MixMultipliers = Weights("Guns", 2f, "Ammo", 2f, "Attachments", 2f),
-                            Layouts = Weights("Cross", 25f, "L-shape", 25f, "T-shape", 25f, "Diamond", 25f) }
+                            Layouts = Weights("Cross", 12f, "L-shape", 12f, "T-shape", 12f, "Diamond", 12f, "Wedge", 14f, "Windmill", 14f, "Long hall", 12f, "S-shape", 12f) }
                     };
                 case "hard":
                     return new List<Variant>
                     {
                         new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("5x5", 40f, "7x7", 45f, "9x9", 15f) },
                         new Variant { Name = "Bunker", Weight = 25f, Sizes = Weights("5x5", 35f, "7x7", 50f, "9x9", 15f), OuterGrade = "Metal", Turrets = 3, Storeys = 2,
-                            Layouts = Weights("Square ring", 25f, "Octagon", 30f, "Courtyard", 25f, "H-shape", 20f) },
-                        new Variant { Name = "Vault", Weight = 25f, Sizes = Weights("5x5", 40f, "7x7", 60f), CoreBoxes = 4, Traps = 4, Storeys = 2, PrizeChance = 15f,
+                            Layouts = Weights("Square ring", 12f, "Octagon", 15f, "Courtyard", 12f, "H-shape", 10f, "Cloister", 18f, "Four towers", 18f, "C-shape", 15f) },
+                        new Variant { Name = "Vault", Weight = 25f, Sizes = Weights("5x5", 40f, "7x7", 60f), CoreBoxes = 4, Traps = 4, Storeys = 2, PrizeChance = 15f, Decoys = 2,
                             MixMultipliers = Weights("Components", 1.5f, "Electrical", 1.5f),
-                            Layouts = Weights("Cross", 20f, "Fat cross", 25f, "L-shape", 20f, "T-shape", 20f, "Diamond", 15f) }
+                            Layouts = Weights("Cross", 10f, "Fat cross", 12f, "L-shape", 10f, "T-shape", 10f, "Diamond", 8f, "Windmill", 15f, "Comb", 15f, "Wedge", 10f, "Hook", 10f) }
                     };
                 case "expert":
                     return new List<Variant>
@@ -213,9 +248,9 @@ namespace Oxide.Plugins
                         new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("5x5", 20f, "7x7", 50f, "9x9", 30f), Storeys = 2 },
                         new Variant { Name = "Warchest", Weight = 25f, Sizes = Weights("7x7", 55f, "9x9", 45f), Turrets = 3, Storeys = 3,
                             MixMultipliers = Weights("Explosives", 2f, "Resources", 1.5f),
-                            Layouts = Weights("Octagon", 30f, "Courtyard", 30f, "H-shape", 20f, "Fat cross", 20f) },
-                        new Variant { Name = "Gauntlet", Weight = 25f, Sizes = Weights("5x5", 30f, "7x7", 50f, "9x9", 20f), Traps = 4, OuterBoxes = 2, CoreBoxes = 3, Storeys = 2, PrizeChance = 10f,
-                            Layouts = Weights("Cross", 25f, "L-shape", 25f, "T-shape", 20f, "Diagonal", 15f, "Courtyard", 15f) }
+                            Layouts = Weights("Octagon", 14f, "Courtyard", 14f, "H-shape", 10f, "Fat cross", 10f, "Cloister", 18f, "Four towers", 17f, "U-shape", 17f) },
+                        new Variant { Name = "Gauntlet", Weight = 25f, Sizes = Weights("5x5", 30f, "7x7", 50f, "9x9", 20f), Traps = 4, OuterBoxes = 2, CoreBoxes = 3, Storeys = 2, Decoys = 3, PrizeChance = 10f,
+                            Layouts = Weights("Cross", 12f, "L-shape", 12f, "T-shape", 10f, "Diagonal", 8f, "Courtyard", 8f, "Windmill", 14f, "Comb", 14f, "S-shape", 11f, "Hook", 11f) }
                     };
                 default:
                     return new List<Variant> { new Variant { Name = "Standard", Weight = 1f } };
@@ -240,27 +275,66 @@ namespace Oxide.Plugins
             return stock;
         }
 
+        // Always in a core box, whatever the dice say, so a base is never a bad trip however few of its rolls land.
+        private static Dictionary<string, int> DefaultReserve(string tier)
+        {
+            switch ((tier ?? string.Empty).ToLowerInvariant())
+            {
+                case "easy": return new Dictionary<string, int> { ["scrap"] = 100, ["ammo.pistol"] = 60 };
+                case "medium": return new Dictionary<string, int> { ["scrap"] = 250, ["ammo.rifle"] = 60, ["metal.refined"] = 30 };
+                case "hard": return new Dictionary<string, int> { ["scrap"] = 500, ["ammo.rifle"] = 120, ["metal.refined"] = 100, ["gears"] = 6 };
+                case "expert": return new Dictionary<string, int> { ["scrap"] = 1000, ["ammo.rifle"] = 240, ["metal.refined"] = 250, ["techparts"] = 10 };
+                default: return new Dictionary<string, int>();
+            }
+        }
+
+        private struct TierDefaults { public string MiddleDoor; public int Decoys; }
+
+        private static TierDefaults DefaultsFor(string tier)
+        {
+            switch ((tier ?? string.Empty).ToLowerInvariant())
+            {
+                case "easy": return new TierDefaults { MiddleDoor = "Metal", Decoys = 0 };
+                case "medium": return new TierDefaults { MiddleDoor = "Metal", Decoys = 1 };
+                case "hard": return new TierDefaults { MiddleDoor = "Armoured", Decoys = 1 };
+                case "expert": return new TierDefaults { MiddleDoor = "Armoured", Decoys = 2 };
+                default: return new TierDefaults { MiddleDoor = string.Empty, Decoys = 0 };
+            }
+        }
+
+        private static float DefaultRefund(string tier)
+        {
+            switch ((tier ?? string.Empty).ToLowerInvariant())
+            {
+                case "easy": return 100f;
+                case "medium": return 125f;
+                case "hard": return 150f;
+                case "expert": return 200f;
+                default: return 100f;
+            }
+        }
+
         private static List<Tier> DefaultTiers()
         {
             var tiers = new List<Tier>
             {
                 new Tier { Name = "Easy", Weight = 45f, Colour = "#4CAF50", Rings = 2, OuterGrade = "Wood", CoreGrade = "Stone",
-                    OuterDoor = "Wood", CoreDoor = "Metal", Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 5,
+                    OuterDoor = "Wood", MiddleDoor = "Metal", CoreDoor = "Metal", Decoys = 0, Turrets = 0, Traps = 1, CoreBoxes = 2, OuterBoxes = 1, Rolls = 5,
                     Mix = Mix("Lvl1", 4f, 4f), Cupboard = Stock(1500, 1000, 200, 0),
-                    PrizeTable = "Prize", PrizeChance = 10f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 4f },
+                    Reserve = DefaultReserve("Easy"), PrizeTable = "Prize", PrizeChance = 10f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 4f, Refund = 100f },
                 new Tier { Name = "Medium", Weight = 30f, Colour = "#FFC107", Rings = 2, OuterGrade = "Stone", CoreGrade = "Metal",
-                    OuterDoor = "Metal", CoreDoor = "Metal", Turrets = 1, Traps = 2, CoreBoxes = 3, OuterBoxes = 2, Rolls = 5,
+                    OuterDoor = "Metal", MiddleDoor = "Metal", CoreDoor = "Metal", Decoys = 1, Turrets = 1, Traps = 2, CoreBoxes = 3, OuterBoxes = 2, Rolls = 5,
                     Amount = 1.5f, Mix = Mix("Lvl2", 6f, 5f), Cupboard = Stock(3000, 3000, 1000, 10),
-                    PrizeTable = "Prize", PrizeChance = 25f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 8f },
+                    Reserve = DefaultReserve("Medium"), PrizeTable = "Prize", PrizeChance = 25f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 8f, Refund = 125f },
                 new Tier { Name = "Hard", Weight = 18f, Colour = "#F26B21", Rings = 3, OuterGrade = "Stone", CoreGrade = "Metal",
-                    OuterDoor = "Metal", CoreDoor = "Armoured", Turrets = 2, TurretWeapon = "smg.2", Traps = 3, CoreBoxes = 3,
+                    OuterDoor = "Metal", MiddleDoor = "Armoured", CoreDoor = "Armoured", Decoys = 1, Turrets = 2, TurretWeapon = "smg.2", Traps = 3, CoreBoxes = 3,
                     OuterBoxes = 3, Rolls = 6, Amount = 2f, Mix = Mix("Lvl3", 8f, 6f), Cupboard = Stock(5000, 6000, 3000, 40),
-                    PrizeTable = "Prize Elite", PrizeChance = 40f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 15f },
+                    Reserve = DefaultReserve("Hard"), PrizeTable = "Prize Elite", PrizeChance = 40f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 15f, Refund = 150f },
                 new Tier { Name = "Expert", Weight = 7f, Colour = "#D32F2F", Rings = 3, OuterGrade = "Metal", CoreGrade = "TopTier",
-                    OuterDoor = "Armoured", CoreDoor = "Armoured", Turrets = 4, TurretWeapon = "rifle.semiauto", TurretAmmo = "ammo.rifle",
+                    OuterDoor = "Armoured", MiddleDoor = "Armoured", CoreDoor = "Armoured", Decoys = 2, Turrets = 4, TurretWeapon = "rifle.semiauto", TurretAmmo = "ammo.rifle",
                     TurretRounds = 120, Traps = 4, CoreBoxes = 4, OuterBoxes = 4, Rolls = 7, Amount = 3f, Mix = Mix("Lvl4", 10f, 8f),
                     Cupboard = Stock(8000, 10000, 6000, 150),
-                    PrizeTable = "Prize Elite", PrizeChance = 75f, PrizeItems = 2, BoomTable = "Boom Elite", BoomChance = 25f }
+                    Reserve = DefaultReserve("Expert"), PrizeTable = "Prize Elite", PrizeChance = 75f, PrizeItems = 2, BoomTable = "Boom Elite", BoomChance = 25f, Refund = 200f }
             };
             foreach (Tier tier in tiers) tier.Variants = DefaultVariants(tier.Name);
             return tiers;
@@ -293,6 +367,10 @@ namespace Oxide.Plugins
             if (_config.General == null) _config.General = new GeneralSettings();
             if (_config.Schedule == null) _config.Schedule = new ScheduleSettings();
             if (_config.Location == null) _config.Location = new LocationSettings();
+            if (_config.Refund == null) _config.Refund = new RefundSettings();
+            if (_config.Refund.Items == null) _config.Refund.Items = new RefundSettings().Items;
+            _config.Refund.Calibration = Mathf.Clamp(_config.Refund.Calibration, 0.1f, 10f);
+            _config.Refund.CounterDistance = Mathf.Clamp(_config.Refund.CounterDistance, 20f, 300f);
             if (_config.Tiers == null || _config.Tiers.Count == 0) _config.Tiers = DefaultTiers();
             if (_config.Overrides == null) _config.Overrides = new Dictionary<string, List<LootEntry>>();
             if (_config.Blocked == null) _config.Blocked = new List<string>();
@@ -312,6 +390,9 @@ namespace Oxide.Plugins
                 tier.Rings = Mathf.Clamp(tier.Rings, 2, 5);
                 tier.Turrets = Mathf.Clamp(tier.Turrets, 0, 8);
                 tier.Traps = Mathf.Clamp(tier.Traps, 0, 8);
+                tier.Decoys = Mathf.Clamp(tier.Decoys, 0, 4);
+                if (tier.Reserve == null) tier.Reserve = new Dictionary<string, int>();
+                if (tier.MiddleDoor == null) tier.MiddleDoor = string.Empty;
                 tier.CoreBoxes = Mathf.Clamp(tier.CoreBoxes, 1, 4);
                 tier.OuterBoxes = Mathf.Clamp(tier.OuterBoxes, 0, 8);
                 tier.Rolls = Mathf.Clamp(tier.Rolls, 1, 30);
@@ -334,6 +415,7 @@ namespace Oxide.Plugins
                     variant.Amount = Mathf.Clamp(variant.Amount, 0.1f, 20f);
                     variant.Turrets = Mathf.Clamp(variant.Turrets, -1, 8);
                     variant.Traps = Mathf.Clamp(variant.Traps, -1, 8);
+                    variant.Decoys = Mathf.Clamp(variant.Decoys, -1, 4);
                     variant.Storeys = Mathf.Clamp(variant.Storeys, -1, 3);
                     variant.CoreBoxes = Mathf.Clamp(variant.CoreBoxes, -1, 4);
                     variant.OuterBoxes = Mathf.Clamp(variant.OuterBoxes, -1, 8);
@@ -356,6 +438,23 @@ namespace Oxide.Plugins
                 _config.Legacy = null;
                 _config.Overrides.Clear();
             }
+            if (_config.Version < new VersionNumber(1, 6, 0))
+            {
+                // 1.6.0 puts the cost of getting in back as explosives. A tier from an older file has no percent, so it gets the default for its name.
+                try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.5.bak", true); } catch { }
+                foreach (Tier tier in _config.Tiers)
+                {
+                    tier.Refund = DefaultRefund(tier.Name);
+                    // Tougher doors deeper in, decoy doors and a guaranteed share of loot arrive in 1.6.0.
+                    TierDefaults defaults = DefaultsFor(tier.Name);
+                    tier.MiddleDoor = defaults.MiddleDoor;
+                    tier.Decoys = defaults.Decoys;
+                    tier.Reserve = DefaultReserve(tier.Name);
+                    // Ten more floor plans arrive with this version, so the variants take the new weights. The old file is kept beside the new one.
+                    if (_config.Version >= new VersionNumber(1, 5, 0)) tier.Variants = DefaultVariants(tier.Name);
+                }
+            }
+            foreach (Tier tier in _config.Tiers) tier.Refund = Mathf.Clamp(tier.Refund, 0f, 1000f);
             if (_config.Version < new VersionNumber(1, 5, 1) && Mathf.Approximately(_config.Location.TerraceHeight, 4.5f)) _config.Location.TerraceHeight = 3.5f;
             if (_config.Version < new VersionNumber(1, 5, 0))
             {
@@ -423,11 +522,20 @@ namespace Oxide.Plugins
             _ready = true;
             ScheduleNext();
             Repeat(TimeSpan.FromSeconds(15), Tick, "raidbases-tick");
+            Repeat(TimeSpan.FromSeconds(2), UpdateCounter, "raidbases-counter");
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        {
+            if (player != null) _counterShown.Remove(player.userID);
         }
 
         private void Unload()
         {
             _unloading = true;
+            foreach (BasePlayer player in BasePlayer.activePlayerList) if (player != null) DestroyUi(player, UiCounter);
+            _counterShown.Clear();
+            _sulfur.Clear();
             foreach (Base raid in _bases.ToArray()) Despawn(raid, false);
         }
 
@@ -553,6 +661,7 @@ namespace Oxide.Plugins
                 CoreGrade = resolved.CoreGrade,
                 OuterDoor = resolved.OuterDoor,
                 CoreDoor = resolved.CoreDoor,
+                MiddleDoor = resolved.MiddleDoor,
                 BuildingSkin = resolved.BuildingSkin,
                 BuildingColour = resolved.BuildingColour,
                 TurretWeapon = resolved.TurretWeapon,
@@ -622,6 +731,7 @@ namespace Oxide.Plugins
                 OuterBoxes = Math.Min(8, resolved.OuterBoxes + bonus),
                 Traps = Math.Min(8, resolved.Traps + bonus),
                 Turrets = Math.Min(8, resolved.Turrets + bonus / 2),
+                Decoys = resolved.Decoys,
                 Storeys = storeys,
                 UpperBoxes = storeys > 1 ? Math.Min(6, (storeys - 1) * 2) : 0,
                 Elevation = site.Elevation,
@@ -690,6 +800,8 @@ namespace Oxide.Plugins
             if (variant == null) return result;
             if (variant.Turrets >= 0) result.Turrets = variant.Turrets;
             if (variant.Traps >= 0) result.Traps = variant.Traps;
+            if (variant.Decoys >= 0) result.Decoys = variant.Decoys;
+            if (!string.IsNullOrEmpty(variant.MiddleDoor)) result.MiddleDoor = variant.MiddleDoor;
             if (variant.Storeys >= 1) result.Storeys = variant.Storeys;
             if (variant.CoreBoxes >= 0) result.CoreBoxes = Mathf.Max(1, variant.CoreBoxes);
             if (variant.OuterBoxes >= 0) result.OuterBoxes = variant.OuterBoxes;
@@ -713,6 +825,20 @@ namespace Oxide.Plugins
         private void Track(Base raid, BaseEntity entity, StructurePiece piece)
         {
             Keep(raid, entity);
+            if (piece.Kind == StructurePieceKind.Foundation && !raid.FloorY.ContainsKey(piece.Room)) raid.FloorY[piece.Room] = piece.Y;
+            if (piece.Kind == StructurePieceKind.Door)
+            {
+                // A decoy door is not on the way in, so it is not part of what the raid costs.
+                Door door = entity as Door;
+                if (door != null && piece.Tier != StructureTier.Decoy) raid.Doors.Add(door);
+            }
+            else if (piece.Kind == StructurePieceKind.Turret)
+            {
+                // A turret within a metre of its room's floor is an indoor guard; roof sentries stand a whole wall higher.
+                AutoTurret turret = entity as AutoTurret;
+                float floor;
+                if (turret != null && raid.FloorY.TryGetValue(piece.Room, out floor) && piece.Y - floor < 1f) raid.Guards.Add(turret);
+            }
             StorageContainer box = entity as StorageContainer;
             if (box == null) return;
             if (piece.Kind == StructurePieceKind.Cupboard) raid.Cupboard = box;
@@ -731,6 +857,12 @@ namespace Oxide.Plugins
             }
 
             FillLoot(raid);
+            if (_config.General.DormantGuards && raid.Guards.Count > 0)
+            {
+                foreach (AutoTurret guard in raid.Guards) PowerTurret(guard, false);
+                raid.Dormant = true;
+            }
+            raid.ItemsStart = raid.ItemsLeft = CountItems(raid);
             float now = Time.realtimeSinceStartup;
             raid.Expires = now + _config.Schedule.Lifetime * 60f;
             raid.HardExpires = raid.Expires + _config.Schedule.Overtime * 60f;
@@ -738,6 +870,8 @@ namespace Oxide.Plugins
             if (_config.General.Markers) AddMarkers(raid);
             string grid = GridReference(raid.Position);
             Announce("Announce.Spawned", raid.Tier.Name, grid);
+            LogInformation("Loot", raid.Tier.Name + " base #" + raid.Id + ": " + raid.Doors.Count + " door(s) to breach, about " + Mathf.Round(raid.BreachSulfur) +
+                " sulfur of explosives, " + Mathf.Round(raid.RefundSulfur) + " sulfur put back (" + raid.Tier.Refund + "%), " + raid.ItemsStart + " items in all.");
             LogInformation("Spawn", "Built " + raid.Tier.Name + " base #" + raid.Id + " (" + raid.Variant + ", " + raid.Shape + ") at " + grid + " (" + raid.Spawned.Count + " entities" + (build.Buried > 0 ? ", " + build.Buried + " BELOW THE GROUND" : string.Empty) + ").");
         }
         private void Keep(Base raid, BaseEntity entity)
@@ -813,6 +947,13 @@ namespace Oxide.Plugins
             Tier tier = raid.Tier;
             if (raid.Cupboard != null && !raid.Cupboard.IsDestroyed) Rogue.Loot.Stock(raid.Cupboard.inventory, tier.Cupboard, _config.Blocked);
 
+            // A guaranteed share, in the first core box that is still standing, so a bad roll never leaves a base thin.
+            StorageContainer reserveBox = raid.CoreBoxes.FirstOrDefault(box => box != null && !box.IsDestroyed);
+            if (reserveBox != null && tier.Reserve != null && tier.Reserve.Count > 0) Rogue.Loot.Stock(reserveBox.inventory, tier.Reserve, _config.Blocked);
+
+            // The cost of getting in goes back first, so a full box cannot crowd it out either.
+            Refund(raid);
+
             // Prize and boom are one roll each for the whole base, always in the core; the extension puts them in first so a full box cannot crowd them out.
             Rogue.Loot.Fill(
                 raid.Boxes.Where(box => box != null && !box.IsDestroyed).Select(box => box.inventory).ToList(),
@@ -826,6 +967,210 @@ namespace Oxide.Plugins
                 });
         }
 
+        // What an item costs in sulfur, worked out from the game's own recipes so it stays right after an update. Gunpowder counts as the
+        // sulfur in it; charcoal, metal and the rest are treated as free.
+        private float SulfurValue(ItemDefinition item, int depth = 0)
+        {
+            if (item == null || depth > 6) return 0f;
+            float known;
+            if (_sulfur.TryGetValue(item.itemid, out known)) return known;
+            float value = 0f;
+            if (item.shortname == "sulfur") value = 1f;
+            else
+            {
+                ItemBlueprint recipe = item.Blueprint;
+                if (recipe != null && recipe.ingredients != null && recipe.amountToCreate > 0)
+                {
+                    foreach (ItemAmount part in recipe.ingredients) value += SulfurValue(part.itemDef, depth + 1) * part.amount;
+                    value /= recipe.amountToCreate;
+                }
+            }
+            _sulfur[item.itemid] = value;
+            return value;
+        }
+
+        // The explosion a rocket, satchel, C4 or beancan makes, found through the item's own prefab.
+        private static TimedExplosive ExplosiveOf(ItemDefinition item)
+        {
+            if (item == null) return null;
+            GameObject prefab = null;
+            ItemModProjectile projectile = item.GetComponent<ItemModProjectile>();
+            if (projectile != null) prefab = projectile.projectileObject.Get();
+            else
+            {
+                ItemModEntity held = item.GetComponent<ItemModEntity>();
+                GameObject heldPrefab = held != null ? held.entityPrefab.Get() : null;
+                ThrownWeapon thrown = heldPrefab != null ? heldPrefab.GetComponent<ThrownWeapon>() : null;
+                if (thrown != null) prefab = thrown.prefabToThrow.Get();
+            }
+            return prefab != null ? prefab.GetComponent<TimedExplosive>() : null;
+        }
+
+        private static float DamageTo(BaseCombatEntity target, TimedExplosive explosive)
+        {
+            if (explosive == null || explosive.damageTypes == null) return 0f;
+            float total = 0f;
+            foreach (var entry in explosive.damageTypes)
+            {
+                float resist = target.baseProtection != null ? target.baseProtection.Get(entry.type) : 0f;
+                total += entry.amount * (1f - Mathf.Clamp01(resist));
+            }
+            return total;
+        }
+
+        // How many of one explosive it takes to destroy a door.
+        private int UnitsFor(Door door, ItemDefinition item)
+        {
+            float damage = DamageTo(door, ExplosiveOf(item));
+            return damage <= 0f ? 0 : Mathf.CeilToInt(door.MaxHealth() / damage);
+        }
+
+        // The cheapest explosive that opens one door, in sulfur.
+        private float CheapestBreach(Door door)
+        {
+            float best = 0f;
+            foreach (string name in _config.Refund.Items.Keys)
+            {
+                ItemDefinition item = ItemManager.FindItemDefinition(name);
+                float each = SulfurValue(item);
+                int units = UnitsFor(door, item);
+                if (each <= 0f || units <= 0) continue;
+                float cost = units * each;
+                if (best <= 0f || cost < best) best = cost;
+            }
+            return best;
+        }
+
+        // Every door on the way in has to be blasted, so the cost is the sum of the cheapest way through each.
+        private float BreachSulfur(Base raid)
+        {
+            float total = 0f;
+            foreach (Door door in raid.Doors)
+                if (door != null && !door.IsDestroyed) total += CheapestBreach(door);
+            return total * _config.Refund.Calibration;
+        }
+
+        private void Refund(Base raid)
+        {
+            RefundSettings settings = _config.Refund;
+            float percent = raid.Tier.Refund;
+            if (!settings.Enabled || percent <= 0f) return;
+            List<StorageContainer> boxes = raid.CoreBoxes.Where(box => box != null && !box.IsDestroyed).ToList();
+            if (boxes.Count == 0) return;
+
+            raid.BreachSulfur = BreachSulfur(raid);
+            float budget = raid.RefundSulfur = raid.BreachSulfur * percent / 100f;
+            if (budget <= 0f) return;
+
+            var options = new List<KeyValuePair<ItemDefinition, float>>();
+            var values = new Dictionary<ItemDefinition, float>();
+            ItemDefinition cheapest = null;
+            foreach (KeyValuePair<string, float> pair in settings.Items)
+            {
+                ItemDefinition item = ItemManager.FindItemDefinition(pair.Key);
+                float value = SulfurValue(item);
+                if (item == null || pair.Value <= 0f || value <= 0f) continue;
+                options.Add(new KeyValuePair<ItemDefinition, float>(item, pair.Value));
+                values[item] = value;
+                if (cheapest == null || value < values[cheapest]) cheapest = item;
+            }
+            if (options.Count == 0) return;
+
+            var counts = new Dictionary<ItemDefinition, int>();
+            float spent = 0f;
+            for (int guard = 0; guard < 400 && spent < budget; guard++)
+            {
+                ItemDefinition pick = Pick(options, cheapest);
+                // An item worth much more than what is left is swapped for the cheapest one, so the total lands close to the budget.
+                if (spent + values[pick] > budget + values[pick] * 0.5f) pick = cheapest;
+                if (spent + values[pick] > budget + values[pick] * 0.5f) break;
+                int have;
+                counts.TryGetValue(pick, out have);
+                counts[pick] = have + 1;
+                spent += values[pick];
+            }
+
+            int next = UnityEngine.Random.Range(0, boxes.Count);
+            foreach (KeyValuePair<ItemDefinition, int> pair in counts)
+            {
+                int remaining = pair.Value;
+                while (remaining > 0)
+                {
+                    int take = Math.Min(remaining, Math.Max(1, pair.Key.stackable));
+                    Item stack = ItemManager.Create(pair.Key, take);
+                    bool placed = false;
+                    for (int attempt = 0; attempt < boxes.Count && !placed; attempt++)
+                        placed = stack.MoveToContainer(boxes[(next + attempt) % boxes.Count].inventory);
+                    next++;
+                    if (!placed) { stack.Remove(); LogWarning("Loot", "The core boxes were full, so " + take + " x " + pair.Key.shortname + " was not put back."); }
+                    remaining -= take;
+                }
+            }
+        }
+
+        private static int CountItems(Base raid)
+        {
+            int count = 0;
+            foreach (StorageContainer box in raid.Boxes)
+                if (box != null && !box.IsDestroyed && box.inventory != null) count += box.inventory.itemList.Count;
+            if (raid.Cupboard != null && !raid.Cupboard.IsDestroyed && raid.Cupboard.inventory != null) count += raid.Cupboard.inventory.itemList.Count;
+            return count;
+        }
+
+        #endregion
+
+        #region Loot counter
+
+        // Every couple of seconds each player near a base is shown how many items are left in it, just above their hotbar.
+        // Nothing is sent unless the words change, and nobody else sees it.
+        private void UpdateCounter()
+        {
+            if (!_ready || _unloading || !_config.Refund.Counter) return;
+            bool any = false;
+            foreach (Base raid in _bases)
+                if (raid.Built) { raid.ItemsLeft = CountItems(raid); any = true; }
+            if (!any && _counterShown.Count == 0) return;
+
+            float range = _config.Refund.CounterDistance * _config.Refund.CounterDistance;
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+            {
+                if (player == null || player.IsNpc || !player.IsConnected) continue;
+                Base near = null;
+                if (any && !player.IsDead() && !player.IsSleeping())
+                {
+                    float best = range;
+                    foreach (Base raid in _bases)
+                    {
+                        if (!raid.Built) continue;
+                        float distance = (player.transform.position - raid.Position).sqrMagnitude;
+                        if (distance < best) { best = distance; near = raid; }
+                    }
+                }
+
+                string shown;
+                _counterShown.TryGetValue(player.userID, out shown);
+                if (near == null)
+                {
+                    if (shown == null) continue;
+                    _counterShown.Remove(player.userID);
+                    DestroyUi(player, UiCounter);
+                    continue;
+                }
+
+                bool cleared = near.ItemsLeft <= 0;
+                string text = cleared
+                    ? string.Format(CultureInfo.InvariantCulture, Message("Counter.Cleared", player), near.Tier.Name)
+                    : string.Format(CultureInfo.InvariantCulture, Message("Counter.Left", player), near.Tier.Name, near.ItemsLeft, near.ItemsStart);
+                if (text == shown) continue;
+                _counterShown[player.userID] = text;
+
+                RogueUiDocument ui = CreateUi(UiCounter);
+                ui.Panel(UiCounter, "Overlay", new RogueUiRect("0.5 0", "0.5 0", "-120 78", "120 106"), ColourWindow, false);
+                ui.Label("rrrb.counter.text", UiCounter, new RogueUiRect("0.03 0.05", "0.97 0.95", "0 0", "0 0"), text, 12, cleared ? ColourCleared : ColourText, "MiddleCenter");
+                ShowUi(player, ui);
+            }
+        }
+
         #endregion
 
         #region Protection
@@ -835,11 +1180,28 @@ namespace Oxide.Plugins
             return entity != null && entity.net != null && _entities.ContainsKey(entity.net.ID.Value);
         }
 
-        // Raid bases take raid damage but never decay away.
+        // Raid bases take raid damage but never decay away. The first real hit on a base wakes its indoor guards.
         private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info)
         {
-            if (_entities.Count == 0 || info == null || !Ours(entity) || !info.damageTypes.Has(Rust.DamageType.Decay)) return null;
-            return true;
+            Base raid;
+            if (_entities.Count == 0 || info == null || entity == null || entity.net == null || !_entities.TryGetValue(entity.net.ID.Value, out raid)) return null;
+            if (info.damageTypes.Has(Rust.DamageType.Decay)) return true;
+            if (raid.Dormant) Wake(raid);
+            return null;
+        }
+
+        private void Wake(Base raid)
+        {
+            raid.Dormant = false;
+            foreach (AutoTurret guard in raid.Guards) PowerTurret(guard, true);
+        }
+
+        private static void PowerTurret(AutoTurret turret, bool on)
+        {
+            if (turret == null || turret.IsDestroyed) return;
+            turret.SetFlagLocal(IOEntity.Flag_HasPower, on, false);
+            if (on) turret.InitiateStartup(); else turret.InitiateShutdown();
+            turret.SendNetworkUpdate();
         }
 
         // A destroyed turret must not hand out a free gun and ammunition.
@@ -906,6 +1268,29 @@ namespace Oxide.Plugins
             string action = args != null && args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
             if (action.Length != 0 && HasPermission(player, AdminPermission))
             {
+                if (action == "cost")
+                {
+                    var report = new System.Text.StringBuilder();
+                    foreach (Base raid in _bases.Where(b => b.Built))
+                    {
+                        report.AppendLine(raid.Tier.Name + " base at " + GridReference(raid.Position) + ": " + raid.Doors.Count + " door(s), breach about " +
+                            Mathf.Round(raid.BreachSulfur) + " sulfur, " + Mathf.Round(raid.RefundSulfur) + " put back (" + raid.Tier.Refund + "%), " +
+                            raid.ItemsLeft + " of " + raid.ItemsStart + " items left.");
+                        foreach (Door door in raid.Doors)
+                        {
+                            if (door == null || door.IsDestroyed) continue;
+                            var line = new System.Text.StringBuilder("  " + door.ShortPrefabName + " " + Mathf.Round(door.MaxHealth()) + " hp:");
+                            foreach (string name in _config.Refund.Items.Keys)
+                            {
+                                ItemDefinition item = ItemManager.FindItemDefinition(name);
+                                int units = UnitsFor(door, item);
+                                if (units > 0) line.Append(" " + units + " x " + name);
+                            }
+                            report.AppendLine(line.ToString());
+                        }
+                    }
+                    return RogueCommandResult.Ok(report.Length == 0 ? Message("List.None", player) : report.ToString().TrimEnd());
+                }
                 if (action == "clear")
                 {
                     int count = _bases.Count;
@@ -929,7 +1314,7 @@ namespace Oxide.Plugins
                     string problem = Spawn(tier, where, layout);
                     return problem == null ? RogueCommandResult.Ok("Building a " + tier.Name + " raid base.") : RogueCommandResult.Fail(problem);
                 }
-                return RogueCommandResult.Fail("/raidbase spawn [tier] [layout] [here] | clear");
+                return RogueCommandResult.Fail("/raidbase spawn [tier] [layout] [here] | clear | cost");
             }
 
             Base[] up = _bases.Where(raid => raid.Built).ToArray();
@@ -978,6 +1363,8 @@ namespace Oxide.Plugins
                     ["Announce.Spawned"] = "A {0} raid base has appeared at {1}.",
                     ["Announce.Looted"] = "The {0} raid base at {1} has been cleaned out.",
                     ["Announce.Removed"] = "The {0} raid base at {1} is gone.",
+                    ["Counter.Left"] = "{0} base: {1} of {2} items left",
+                    ["Counter.Cleared"] = "{0} base: cleared",
                     ["List.None"] = "There are no raid bases right now.",
                     ["List.Entry"] = "{0} raid base at {1}, {2} minute(s) left.",
                     ["Error.NotReady"] = "Raid bases are not available right now.",

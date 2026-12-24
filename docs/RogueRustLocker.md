@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.3.1`  
+**Version:** `1.4.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.4.0:** Team and clan members are put on a code lock's guest list as soon as the lock has a code, wherever they are standing, instead of only when they came near it. Newly placed locks, changed codes, team changes and `/teamaccess` are picked up within a few seconds.
 - **1.3.1:** The guest list scan asks the team and clan question once per owner and player in each pass instead of once per lock, which matters when a player stands in a large base of strangers.
 - **1.3.0:** Team and clan members no longer get the code keypad. The game client decides to show the keypad from the lock's own lists before the server is asked, so the open check alone could not remove it. Allies who come within 8 metres of a code lock are now added to its guest list (this opens the lock but does not let them change the code) and are taken off again when they leave the team or clan, or the owner turns sharing off. New setting `Code Locks Stop Asking Team And Clan Members For The Code`. Only entries added by this plugin are ever removed.
 - **1.2.1:** New admin command `/lockwhy`: look at a lock and it says in chat who owns it, whether they are online, whether they share, and whether you count as their team or clan, so a lock that still asks for the code can be explained.

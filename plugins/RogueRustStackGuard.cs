@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Ext.RogueRust.Plugins;
@@ -6,23 +7,27 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustStackGuard", "RogueAssassin", "1.1.1")]
+    [Info("RogueRustStackGuard", "RogueAssassin", "1.2.0")]
     [Description("Stops items that hold other items from being merged into a stack, which would destroy what is inside them.")]
     public sealed class RogueRustStackGuard : RogueRustPlugin
     {
-        private const string PluginVersion = "1.1.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 1);
+        private const string PluginVersion = "1.2.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
         private const string AdminPermission = "rogueruststackguard.admin";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermissionDeclaration = AdminPermission;
 
         private Configuration _config;
         private int _blocked;
+        private readonly HashSet<string> _never = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private sealed class Configuration
         {
             [JsonProperty("Enabled", Order = 10)] public bool Enabled = true;
             [JsonProperty("Do Not Stack Items That Hold Other Items (Hats With Fuel, Guns With Attachments)", Order = 20)] public bool Contents = true;
             [JsonProperty("Do Not Stack Guns With Ammo Loaded", Order = 30)] public bool Ammo = true;
+            [JsonProperty("Items That Never Stack (Short Names; Skulls And Heads Are Trophies, And Each One Is Someone)", Order = 40)]
+            public List<string> Never = new List<string> { "skull.human", "skull.wolf", "skull", "head.bag" };
+            [JsonProperty("Do Not Stack Items Whose Name, Writing Or Stored Data Differ", Order = 50)] public bool Identity = true;
             [JsonProperty("Version (DO NOT CHANGE)", Order = int.MaxValue)] public VersionNumber Version = CurrentVersion;
         }
 
@@ -49,6 +54,11 @@ namespace Oxide.Plugins
             }
             if (_config == null) _config = new Configuration();
 
+            if (_config.Never == null) _config.Never = new Configuration().Never;
+            _never.Clear();
+            foreach (string name in _config.Never)
+                if (!string.IsNullOrWhiteSpace(name)) _never.Add(name.Trim());
+
             _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
         }
@@ -72,7 +82,8 @@ namespace Oxide.Plugins
         {
             if (!_config.Enabled) return "OFF (items that hold other items can be merged and lose what is inside)";
             return "ON (items that hold other items: " + (_config.Contents ? "protected" : "not protected") +
-                   "; guns with ammo loaded: " + (_config.Ammo ? "protected" : "not protected") + ")";
+                   "; guns with ammo loaded: " + (_config.Ammo ? "protected" : "not protected") +
+                   "; " + _never.Count + " item(s) never stack; named or written items: " + (_config.Identity ? "kept apart" : "not checked") + ")";
         }
 
         // /stackguard (in chat) or stackguard (server console): shows whether the guard is on, and turns it on or off.
@@ -99,7 +110,7 @@ namespace Oxide.Plugins
         private object CanStackItem(Item item, Item targetItem)
         {
             if (!_config.Enabled) return null;
-            if (!Holds(item) && !Holds(targetItem)) return null;
+            if (!Apart(item, targetItem)) return null;
             _blocked++;
             return false;
         }
@@ -108,9 +119,28 @@ namespace Oxide.Plugins
         private object CanCombineDroppedItem(DroppedItem item, DroppedItem targetItem)
         {
             if (!_config.Enabled) return null;
-            if (!((item != null && Holds(item.item)) || (targetItem != null && Holds(targetItem.item)))) return null;
+            if (item == null || targetItem == null || !Apart(item.item, targetItem.item)) return null;
             _blocked++;
             return false;
+        }
+
+        private bool Apart(Item item, Item target)
+        {
+            if (item == null || target == null) return false;
+            if (Holds(item) || Holds(target)) return true;
+            if (item.info != null && _never.Contains(item.info.shortname)) return true;
+            // Merging keeps one item's name, writing and data and throws the other's away.
+            return _config.Identity && (!Same(item.name, target.name) || !Same(item.text, target.text) || HasOwnData(item) || HasOwnData(target));
+        }
+
+        private static bool Same(string left, string right)
+        {
+            return string.Equals(left ?? string.Empty, right ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        private static bool HasOwnData(Item item)
+        {
+            return item.instanceData != null && item.instanceData.subEntity.IsValid;
         }
 
         private bool Holds(Item item)

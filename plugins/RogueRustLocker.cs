@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Facepunch;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Ext.RogueRust;
@@ -11,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.3.1")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.4.0")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.3.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 1);
+        private const string PluginVersion = "1.4.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -179,12 +178,14 @@ namespace Oxide.Plugins
 
             // One scan at start; spawn and kill hooks keep the set current after that.
             foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
+            {
                 if (entity is BuildingPrivlidge cupboard) _cupboards.Add(cupboard);
+                else if (entity is CodeLock codeLock) _codeLocks.Add(codeLock);
+            }
 
             _ready = true;
             ReconcileAll();
             Repeat(TimeSpan.FromSeconds(_config.Sharing.CheckSeconds), ReconcileAll, "locker-check");
-            Repeat(TimeSpan.FromSeconds(1.5), GuestScan, "locker-guests");
         }
 
         private void Unload()
@@ -193,7 +194,8 @@ namespace Oxide.Plugins
             if (_ready) SaveData(DataKey, _data);
             _cupboards.Clear();
             _clans.Clear();
-            _scanAllies.Clear();
+            _codeLocks.Clear();
+            _allies.Clear();
         }
 
         private void Save()
@@ -394,55 +396,92 @@ namespace Oxide.Plugins
         }
 
         // The game client decides whether to show the code keypad from the lock's own lists, before the server is asked,
-        // so the hook above cannot remove the prompt. Allies who come near a code lock are added to its guest list
-        // (which opens the lock but does not let them change the code), and are taken off again when they stop being allies.
-        private const float GuestRadius = 8f;
-        // One scan asks the same owner and player question for every lock nearby, so the answer is kept for that scan only.
-        private readonly Dictionary<PairKey, bool> _scanAllies = new Dictionary<PairKey, bool>();
+        // so the hook above cannot remove the prompt. The owner's team and clan are put on every code lock's guest list
+        // (which opens the lock but does not let them change the code) as soon as it has a code, wherever they are standing,
+        // and are taken off again when they stop being allies.
+        private readonly HashSet<CodeLock> _codeLocks = new HashSet<CodeLock>();
+        // The allies of each owner, worked out once per pass however many locks that owner has.
+        private readonly Dictionary<ulong, List<ulong>> _allies = new Dictionary<ulong, List<ulong>>();
 
-        private void GuestScan()
+        private void OnEntitySpawned(CodeLock codeLock)
+        {
+            if (codeLock == null) return;
+            _codeLocks.Add(codeLock);
+            QueueGuests();
+        }
+
+        private void OnEntityKill(CodeLock codeLock)
+        {
+            if (codeLock == null) return;
+            _codeLocks.Remove(codeLock);
+            if (codeLock.net != null && _data != null && _data.Guests.Remove(codeLock.net.ID.Value)) _dirty = true;
+        }
+
+        // Setting or changing a code empties the lock's lists, so the allies are put back a moment later.
+        private void CanChangeCode(BasePlayer player, CodeLock codeLock, string code, bool isGuestCode)
+        {
+            QueueGuests();
+        }
+
+        private void QueueGuests()
+        {
+            if (!_ready) return;
+            // Several locks placed or coded together share one pass.
+            Delay(TimeSpan.FromSeconds(1), GrantGuests, "locker-guests");
+        }
+
+        private void GrantGuests()
         {
             if (!_ready || !_config.Sharing.Locks || !_config.Sharing.CodeGuests) return;
-            int mask = LayerMask.GetMask("Deployed");
-            _scanAllies.Clear();
-            List<CodeLock> found = Pool.Get<List<CodeLock>>();
-            try
-            {
-                foreach (BasePlayer player in BasePlayer.activePlayerList)
-                {
-                    if (player == null || player.IsNpc || player.IsDead() || player.IsSleeping()) continue;
-                    if (player.currentTeam == 0UL && player.clanId == 0L) continue;
-                    found.Clear();
-                    Vis.Entities(player.transform.position, GuestRadius, found, mask, QueryTriggerInteraction.Ignore);
-                    foreach (CodeLock codeLock in found) GrantGuest(codeLock, player.userID);
-                }
-            }
-            finally
-            {
-                found.Clear();
-                Pool.FreeUnmanaged(ref found);
-            }
+            _passCache.Clear();
+            BuildClanMap();
+            _allies.Clear();
+            foreach (CodeLock codeLock in _codeLocks) GrantGuests(codeLock);
+            _allies.Clear();
             if (_dirty) { _dirty = false; Save(); }
         }
 
-        private void GrantGuest(CodeLock codeLock, ulong userId)
+        private void GrantGuests(CodeLock codeLock)
         {
             if (codeLock == null || codeLock.IsDestroyed || codeLock.net == null || !codeLock.hasCode) return;
-            if (codeLock.guestPlayers.Contains(userId) || codeLock.whitelistPlayers.Contains(userId)) return;
             ulong owner = LockOwner(codeLock);
-            if (owner == 0UL || owner == userId) return;
-            bool allied;
-            var pair = new PairKey(owner, userId);
-            if (!_scanAllies.TryGetValue(pair, out allied)) _scanAllies[pair] = allied = Allied(owner, userId);
-            if (!allied || Interface.CallHook("IsRaidBaseEntity", codeLock) != null) return;
+            if (owner == 0UL) return;
+            List<ulong> allies;
+            if (!_allies.TryGetValue(owner, out allies)) _allies[owner] = allies = AlliesOf(owner);
 
-            codeLock.guestPlayers.Add(userId);
-            ulong id = codeLock.net.ID.Value;
-            HashSet<ulong> record;
-            if (!_data.Guests.TryGetValue(id, out record)) _data.Guests[id] = record = new HashSet<ulong>();
-            record.Add(userId);
+            HashSet<ulong> record = null;
+            bool changed = false;
+            foreach (ulong userId in allies)
+            {
+                if (codeLock.guestPlayers.Contains(userId) || codeLock.whitelistPlayers.Contains(userId)) continue;
+                if (!changed && Interface.CallHook("IsRaidBaseEntity", codeLock) != null) return;
+                codeLock.guestPlayers.Add(userId);
+                ulong id = codeLock.net.ID.Value;
+                if (record == null && !_data.Guests.TryGetValue(id, out record)) _data.Guests[id] = record = new HashSet<ulong>();
+                record.Add(userId);
+                changed = true;
+            }
+            if (!changed) return;
             codeLock.SendNetworkUpdate();
             _dirty = true;
+        }
+
+        // Everyone the owner shares locks with: their team, and clan members who are online or sleeping on the server.
+        private List<ulong> AlliesOf(ulong owner)
+        {
+            var result = new List<ulong>();
+            if (!SharesLocks(owner)) return result;
+            var candidates = new HashSet<ulong>();
+            RelationshipManager.PlayerTeam team = _config.Sharing.Teams ? TeamOf(owner) : null;
+            if (team != null)
+                foreach (ulong member in team.members) candidates.Add(member);
+            long clan = _config.Sharing.Clans ? ClanOf(owner) : 0L;
+            List<ulong> members;
+            if (clan != 0L && _clans.TryGetValue(clan, out members))
+                foreach (ulong member in members) candidates.Add(member);
+            foreach (ulong member in candidates)
+                if (Allied(owner, member)) result.Add(member);
+            return result;
         }
 
         // Takes off anyone this plugin added who is no longer an ally (or when the feature is switched off), and forgets locks that are gone.
@@ -577,6 +616,7 @@ namespace Oxide.Plugins
             if (!_ready) return;
             _passCache.Clear();
             SweepGuests();
+            GrantGuests();
 
             if (!_config.Sharing.Cupboards)
             {
@@ -980,7 +1020,7 @@ namespace Oxide.Plugins
             text.AppendLine("Owner has roguerustlocker.use: " + (ownerUses ? "yes" : "NO"));
             CodeLock asCode = baseLock as CodeLock;
             if (asCode != null)
-                text.AppendLine("On the lock's own lists (stops the keypad prompt): " + (asCode.guestPlayers.Contains(player.userID) || asCode.whitelistPlayers.Contains(player.userID) ? "yes" : "no, it is added when you stand within " + GuestRadius + " metres") +
+                text.AppendLine("On the lock's own lists (stops the keypad prompt): " + (asCode.guestPlayers.Contains(player.userID) || asCode.whitelistPlayers.Contains(player.userID) ? "yes" : "no, it is added within a few seconds of the lock having a code") +
                     (_config.Sharing.CodeGuests ? string.Empty : "; the guest list setting is OFF"));
             bool allied = Locks.AreAllies(player.userID, ownerId, _config.Sharing.Teams, _config.Sharing.Clans);
             bool opens = pluginOn && ownerShares && allied && ownerUses && Interface.CallHook("IsRaidBaseEntity", baseLock) == null;

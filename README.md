@@ -4,7 +4,7 @@ A maintained collection of **Rust server plugins** from **RogueRust, created by 
 
 **Website:** [plugins.roguegaming.com.au](https://plugins.roguegaming.com.au) — the catalogue, documentation and downloads in one place.
 
-**Current plugins require RogueRust 4.4.75 or newer (4.4.87 recommended).** They declare a default level for each permission, which older DLLs do not understand, so they will not compile against them. HeliLeashControl has no permissions and still runs on 4.4.69 or newer. BuildingManager 1.2.5 or newer requires 4.4.83. DeployableItems requires 4.4.83, or 4.4.87 for the Test Generator. RaidBases requires 4.4.87. Locker requires 4.4.85. GridPower 2.1.0 and RandoSpawns 2.1.10 require 4.4.86.
+**Current plugins require RogueRust 4.4.75 or newer (4.4.89 recommended; RaidBases needs it).** They declare a default level for each permission, which older DLLs do not understand, so they will not compile against them. HeliLeashControl has no permissions and still runs on 4.4.69 or newer. BuildingManager 1.2.5 or newer requires 4.4.83. DeployableItems requires 4.4.83, or 4.4.87 for the Test Generator. RaidBases requires 4.4.87. Locker requires 4.4.85. GridPower 2.1.0 and RandoSpawns 2.1.10 require 4.4.86.
 
 **Default permissions:** the first time a plugin loads, RogueRust grants its player permissions to Oxide's `default` group, which every player is in, and its admin permissions to the `admin` group. Each permission is granted once. Revoke one and it stays revoked, and a permission you had already granted to a group is left as you set it. Permissions that change what someone sees or get round normal rules (such as `roguerustbuildingmanager.nocost`, `roguerustskins.bypassauth`, `roguerustremovaltool.override` and the DeathNotes opt-outs) are never granted automatically. To turn automatic grants off, set `Auto Grant Default Permissions` to `false` in `oxide/data/RogueRust/permission_defaults.json`. Each plugin's documentation lists the default for every permission.
 
@@ -29,14 +29,14 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustHackableCrateTracker](docs/RogueRustHackableCrateTracker.md)** | `2.3.0` | Reports who starts hacking a locked crate, who loots it, and crates left unopened after they unlock. | [Source](plugins/RogueRustHackableCrateTracker.cs) |
 | **[RogueRustHeliCrash](docs/RogueRustHeliCrash.md)** | `1.0.9` | A malfunctioning patrol helicopter flies in and crashes; the site is marked, guarded and reported until looted. | [Source](plugins/RogueRustHeliCrash.cs) |
 | **[RogueRustHeliLeashControl](docs/RogueRustHeliLeashControl.md)** | `2.1.8` | Keeps damaged Patrol Helicopters near the last valid attacker. | [Source](plugins/RogueRustHeliLeashControl.cs) |
-| **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.5.1` | Tiered raid bases in ten layouts, with hidden variants, multi-level and terraced builds, locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
+| **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.6.0` | Tiered raid bases in twenty layouts, with hidden variants, multi-level and terraced builds, locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
 | **[RogueRustRandoSpawns](docs/RogueRustRandoSpawns.md)** | `2.1.10` | Random respawns with biome weighting and topology/zone protection. | [Source](plugins/RogueRustRandoSpawns.cs) |
 | **[RogueRustRemovalTool](docs/RogueRustRemovalTool.md)** | `2.0.8` | RogueRust-native building and deployable removal tool. | [Source](plugins/RogueRustRemovalTool.cs) |
 | **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.4.1` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
-| **[RogueRustLocker](docs/RogueRustLocker.md)** | `1.3.1` | Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel. | [Source](plugins/RogueRustLocker.cs) |
+| **[RogueRustLocker](docs/RogueRustLocker.md)** | `1.4.0` | Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel. | [Source](plugins/RogueRustLocker.cs) |
 | **[RogueRustServerRestarter](docs/RogueRustServerRestarter.md)** | `2.1.8` | Safe scheduled restarts with chat/game-tip/GUI warnings. | [Source](plugins/RogueRustServerRestarter.cs) |
 | **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.12` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
-| **[RogueRustStackGuard](docs/RogueRustStackGuard.md)** | `1.1.1` | Stops hats with fuel and guns with attachments or ammo from being merged into a stack and destroyed. | [Source](plugins/RogueRustStackGuard.cs) |
+| **[RogueRustStackGuard](docs/RogueRustStackGuard.md)** | `1.2.0` | Stops items that hold other items, skulls, heads and named items from being merged into a stack. | [Source](plugins/RogueRustStackGuard.cs) |
 | **[RogueRustTurretLimitOverride](docs/RogueRustTurretLimitOverride.md)** | `2.1.10` | Configures Rust turret interference ConVars. | [Source](plugins/RogueRustTurretLimitOverride.cs) |
 
 ## Documentation
