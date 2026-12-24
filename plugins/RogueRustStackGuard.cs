@@ -6,13 +6,17 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustStackGuard", "RogueAssassin", "1.0.0")]
+    [Info("RogueRustStackGuard", "RogueAssassin", "1.1.0")]
     [Description("Stops items that hold other items from being merged into a stack, which would destroy what is inside them.")]
     public sealed class RogueRustStackGuard : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private const string PluginVersion = "1.1.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
+        private const string AdminPermission = "roguerauststackguard.admin";
+        [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermissionDeclaration = AdminPermission;
+
         private Configuration _config;
+        private int _blocked;
 
         private sealed class Configuration
         {
@@ -59,20 +63,54 @@ namespace Oxide.Plugins
             LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized. Config=" + Name + ".json; Data=None; Lang=None");
         }
 
+        private void OnServerInitialized()
+        {
+            LogInformation("Lifecycle", "Stack guard is " + Describe() + ".");
+        }
+
+        private string Describe()
+        {
+            if (!_config.Enabled) return "OFF (items that hold other items can be merged and lose what is inside)";
+            return "ON (items that hold other items: " + (_config.Contents ? "protected" : "not protected") +
+                   "; guns with ammo loaded: " + (_config.Ammo ? "protected" : "not protected") + ")";
+        }
+
+        // /stackguard (in chat) or stackguard (server console): shows whether the guard is on, and turns it on or off.
+        [RogueCommand("stackguard", Description = "Shows or changes whether items that hold other items are kept from stacking.",
+            Usage = "stackguard [on|off|status]", Category = "Administration", Permission = AdminPermission,
+            AllowChat = true, AllowConsole = true)]
+        private RogueCommandResult StackGuardCommand(RogueCommandContext context, string[] args)
+        {
+            string choice = args != null && args.Length > 0 ? args[0].ToLowerInvariant() : "status";
+            if (choice == "on" || choice == "off")
+            {
+                _config.Enabled = choice == "on";
+                SaveConfig();
+                LogInformation("Lifecycle", "Stack guard switched " + choice.ToUpperInvariant() + " from a command.");
+            }
+            else if (choice != "status") return RogueCommandResult.Fail("Use stackguard on, stackguard off or stackguard status.");
+
+            return RogueCommandResult.Ok(Name + " " + PluginVersion + " is loaded. Guard is " + Describe() + ". Merges stopped since it loaded: " + _blocked + ".");
+        }
+
         // The game checks stack size, skin, condition and a few other things when it merges two items, but never what is
         // inside them. Normally that cannot matter, because hats and guns do not stack. With larger stack sizes they do,
         // and the item that is merged away takes its contents with it. Answering false here keeps the two apart.
         private object CanStackItem(Item item, Item targetItem)
         {
             if (!_config.Enabled) return null;
-            return Holds(item) || Holds(targetItem) ? (object)false : null;
+            if (!Holds(item) && !Holds(targetItem)) return null;
+            _blocked++;
+            return false;
         }
 
         // Two dropped items on the ground merge the same way.
         private object CanCombineDroppedItem(DroppedItem item, DroppedItem targetItem)
         {
             if (!_config.Enabled) return null;
-            return (item != null && Holds(item.item)) || (targetItem != null && Holds(targetItem.item)) ? (object)false : null;
+            if (!((item != null && Holds(item.item)) || (targetItem != null && Holds(targetItem.item)))) return null;
+            _blocked++;
+            return false;
         }
 
         private bool Holds(Item item)

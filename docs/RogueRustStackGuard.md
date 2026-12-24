@@ -2,7 +2,7 @@
 
 > Stops items that hold other items from being merged into a stack, so nothing inside them is destroyed.
 
-**Version:** `1.0.0`  
+**Version:** `1.1.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.75 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.1.0:** New admin command `stackguard` (chat or server console) to see whether the guard is loaded and on, and to switch it on or off without editing the file. The log shows the state at startup, and the status counts the merges it has stopped.
 - **1.0.0:** First release.
 
 ## Features
@@ -31,7 +32,12 @@ It covers stacking in inventories and storage boxes, and two dropped items mergi
 
 ## Permissions and commands
 
-None. It works for everyone and has no commands.
+| Command | Who | What it does |
+|---|---|---|
+| `stackguard` or `stackguard status` | Admins, server console | Says the plugin is loaded, whether the guard is on, and how many merges it has stopped since it loaded |
+| `stackguard on` / `stackguard off` | Admins, server console | Switches the guard on or off at once and saves the choice to the config |
+
+Permission `roguerauststackguard.admin` is granted to admins by default. Players need nothing: the guard works for everyone.
 
 ## Installation and updating
 

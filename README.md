@@ -36,7 +36,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustLocker](docs/RogueRustLocker.md)** | `1.3.0` | Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel. | [Source](plugins/RogueRustLocker.cs) |
 | **[RogueRustServerRestarter](docs/RogueRustServerRestarter.md)** | `2.1.8` | Safe scheduled restarts with chat/game-tip/GUI warnings. | [Source](plugins/RogueRustServerRestarter.cs) |
 | **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.12` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
-| **[RogueRustStackGuard](docs/RogueRustStackGuard.md)** | `1.0.0` | Stops hats with fuel and guns with attachments or ammo from being merged into a stack and destroyed. | [Source](plugins/RogueRustStackGuard.cs) |
+| **[RogueRustStackGuard](docs/RogueRustStackGuard.md)** | `1.1.0` | Stops hats with fuel and guns with attachments or ammo from being merged into a stack and destroyed. | [Source](plugins/RogueRustStackGuard.cs) |
 | **[RogueRustTurretLimitOverride](docs/RogueRustTurretLimitOverride.md)** | `2.1.10` | Configures Rust turret interference ConVars. | [Source](plugins/RogueRustTurretLimitOverride.cs) |
 
 ## Documentation
