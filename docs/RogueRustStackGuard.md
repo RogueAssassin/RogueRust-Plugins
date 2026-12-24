@@ -13,7 +13,7 @@
 
 - **1.0.0:** First release.
 
-## What it does
+## Features
 
 When two stackable items are merged, the game keeps one and destroys the other. It never looks at what is inside the item that goes. On a normal server that cannot matter, because hats and guns do not stack. On a server with larger stack sizes they can, and a Miner's Hat holding low grade fuel, or a gun with attachments or ammo loaded, loses everything inside when it is merged onto another one.
 
@@ -21,7 +21,7 @@ This plugin answers the game's "can these stack" question with no when either it
 
 It covers stacking in inventories and storage boxes, and two dropped items merging on the ground.
 
-## Settings
+## Configuration
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -32,6 +32,10 @@ It covers stacking in inventories and storage boxes, and two dropped items mergi
 ## Permissions and commands
 
 None. It works for everyone and has no commands.
+
+## Installation and updating
+
+Install the latest [RogueRust DLL](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases), place `RogueRustStackGuard.cs` in the plugin directory and let it load. The config file is created on first load. To update, replace the file and let it reload; your settings are kept.
 
 ## Notes
 
