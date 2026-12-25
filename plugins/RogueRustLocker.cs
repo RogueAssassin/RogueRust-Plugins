@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.4.0")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.4.1")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.4.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 0);
+        private const string PluginVersion = "1.4.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -436,6 +436,8 @@ namespace Oxide.Plugins
             _passCache.Clear();
             BuildClanMap();
             _allies.Clear();
+            // Destroyed locks that never raised a kill hook are dropped here.
+            _codeLocks.RemoveWhere(codeLock => codeLock == null || codeLock.IsDestroyed);
             foreach (CodeLock codeLock in _codeLocks) GrantGuests(codeLock);
             _allies.Clear();
             if (_dirty) { _dirty = false; Save(); }
@@ -490,6 +492,8 @@ namespace Oxide.Plugins
             if (_data.Guests.Count == 0) return;
             bool all = !_config.Sharing.Locks || !_config.Sharing.CodeGuests;
             List<ulong> gone = new List<ulong>();
+            // A base has many locks with the same owner and allies, so each pair is asked about once per sweep.
+            var verdicts = new Dictionary<PairKey, bool>();
             foreach (KeyValuePair<ulong, HashSet<ulong>> pair in _data.Guests)
             {
                 CodeLock codeLock = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as CodeLock;
@@ -499,7 +503,13 @@ namespace Oxide.Plugins
                 List<ulong> drop = null;
                 foreach (ulong user in pair.Value)
                 {
-                    if (all || !codeLock.guestPlayers.Contains(user) || !Entitled(owner, user, codeLock))
+                    bool allied = false;
+                    if (!all && codeLock.guestPlayers.Contains(user))
+                    {
+                        var key = new PairKey(owner, user);
+                        if (!verdicts.TryGetValue(key, out allied)) verdicts[key] = allied = Allied(owner, user);
+                    }
+                    if (!allied)
                     {
                         if (drop == null) drop = new List<ulong>();
                         drop.Add(user);
@@ -617,6 +627,7 @@ namespace Oxide.Plugins
             _passCache.Clear();
             SweepGuests();
             GrantGuests();
+            _passCache.Clear();
 
             if (!_config.Sharing.Cupboards)
             {

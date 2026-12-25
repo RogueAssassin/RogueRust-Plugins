@@ -8,6 +8,7 @@
       - plugins/*.cs      -> the catalogue (name and version come from each [Info] attribute)
       - README.md         -> the one-line description beside each plugin
       - docs/*.md         -> one page per plugin
+      - site/raidbase-designs.json -> the raid base designs page (written by the extension's export script)
       - site/style.css    -> the look
     Run it locally with:  pwsh scripts/Build-Site.ps1   then open _site/index.html.
     Requires PowerShell 7 (ConvertFrom-Markdown).
@@ -104,6 +105,7 @@ function New-Page([string]$Title, [string]$Description, [string]$Body, [switch]$
   <a class="brand" href="index.html"><span class="badge">RR</span><span class="brand-text"><strong>RogueRust</strong> Plugins</span></a>
   <nav aria-label="Site">
     $homeLink
+    <a class="nav-link" href="designs.html">Designs</a>
     <a class="nav-link" href="$extensionUrl">Get the DLL</a>
     <a class="nav-link" href="$repositoryUrl">GitHub</a>
   </nav>
@@ -308,6 +310,87 @@ foreach ($doc in Get-ChildItem (Join-Path $root 'docs') -Filter '*.md') {
         Set-Content -Path (Join-Path $OutputDirectory "$($doc.BaseName).html") -Encoding utf8
     $pages++
 }
+
+# ---- Raid base designs -------------------------------------------------------------------
+
+# One floor plan as a picture: a square for each built cell, the core marked. The words for it are on the figure.
+function New-PlanSvg($plan) {
+    $size = $plan.size
+    $shapes = for ($row = 0; $row -lt $size; $row++) {
+        for ($column = 0; $column -lt $size; $column++) {
+            $mark = [string]$plan.rows[$row][$column]
+            if ($mark -eq '.') { continue }
+            $class = if ($mark -eq 'C') { 'core' } else { 'cell' }
+            "<rect class=`"$class`" x=`"$($column * 10 + 0.5)`" y=`"$($row * 10 + 0.5)`" width=`"9`" height=`"9`"/>"
+        }
+    }
+    "<figure class=`"plan`"><svg viewBox=`"0 0 $($size * 10) $($size * 10)`" width=`"$($size * 10)`" height=`"$($size * 10)`" role=`"img`" aria-label=`"$size by $size floor plan`">$($shapes -join '')</svg><figcaption>${size}x$size</figcaption></figure>"
+}
+
+$designsPath = Join-Path $root 'site/raidbase-designs.json'
+$designs = Get-Content $designsPath -Raw | ConvertFrom-Json
+
+$tierRows = foreach ($tier in $designs.tiers) {
+    $guaranteed = $tier.guaranteed -join ', '
+    "<tr><th scope=`"row`">$(ConvertTo-HtmlText $tier.name)</th><td>$($tier.weight)</td><td>$($tier.size)x$($tier.size)</td><td>$(ConvertTo-HtmlText $tier.walls)</td><td>$(ConvertTo-HtmlText $tier.doors)</td><td>$($tier.turrets)</td><td>$($tier.traps)</td><td>$($tier.decoys)</td><td>$(ConvertTo-HtmlText $tier.boxes)</td><td>$($tier.refund)%</td><td>$(ConvertTo-HtmlText $guaranteed)</td></tr>"
+}
+
+function Format-Change($value, [string]$label) { if ($value -ge 0) { if ($value -eq 1) { "1 $($label -replace 's$')" } else { "$value $label" } } }
+$variantRows = foreach ($tier in $designs.tiers) {
+    foreach ($variant in $tier.variants) {
+        $changes = @(
+            (Format-Change $variant.turrets 'turrets'), (Format-Change $variant.traps 'traps'),
+            (Format-Change $variant.storeys 'storeys'), (Format-Change $variant.decoys 'decoy doors')
+        ) | Where-Object { $_ }
+        $changeText = if ($changes) { $changes -join ', ' } else { 'Tier settings' }
+        $sizeText = if ($variant.sizes) { $variant.sizes -join ', ' } else { "$($tier.size)x$($tier.size)" }
+        $layoutText = if ($variant.layouts) { $variant.layouts -join ', ' } else { 'Any' }
+        "<tr><th scope=`"row`">$(ConvertTo-HtmlText "$($tier.name) $($variant.name)")</th><td>$($variant.weight)</td><td>$(ConvertTo-HtmlText $sizeText)</td><td class=`"wrap short`">$(ConvertTo-HtmlText $changeText)</td><td class=`"wrap`">$(ConvertTo-HtmlText $layoutText)</td></tr>"
+    }
+}
+
+$layoutCards = foreach ($layout in $designs.layouts) {
+    $plans = foreach ($plan in $layout.sizes) { New-PlanSvg $plan }
+    "<article class=`"layout`"><h3>$(ConvertTo-HtmlText $layout.name)</h3><div class=`"plans`">$($plans -join '')</div></article>"
+}
+
+$designBody = @"
+<div class="designs">
+<h1>Raid base designs</h1>
+<p>What <a href="RogueRustRaidBases.html">RogueRustRaidBases</a> can build with its default settings. Each base picks a tier, then a variant, then a floor plan and size, so two in a row rarely look alike. Server owners can change every number here.</p>
+
+<h2>How a base is put together</h2>
+<ul>
+  <li><strong>One way in.</strong> A single door leads in from outside, then one door into each room on the way to the core. Every door has a code lock, so the way through is explosives.</li>
+  <li><strong>The core</strong> holds the tool cupboard and the best loot. Other rooms off the route are sealed.</li>
+  <li><strong>Decoy doors</strong> lead into side rooms with a shotgun trap and a box.</li>
+  <li><strong>Turrets.</strong> Half stand indoors facing a doorway and stay off until the base is first hit. The rest are roof sentries, spread apart, one watching the entrance.</li>
+  <li><strong>Slopes and storeys.</strong> Bases can step down sloping ground, and some variants add sealed upper storeys.</li>
+  <li><strong>Loot.</strong> The explosives needed to get in are partly or fully put back in the core, and a counter above the hotbar shows how many items are left.</li>
+</ul>
+
+<h2>Tiers</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Tier</th><th scope="col">Spawn weight</th><th scope="col">Usual size</th><th scope="col">Walls, outer / core</th><th scope="col">Doors, entrance / middle / core</th><th scope="col">Turrets</th><th scope="col">Traps</th><th scope="col">Decoys</th><th scope="col">Boxes</th><th scope="col">Explosives put back</th><th scope="col">Always in the core</th></tr></thead>
+<tbody>$($tierRows -join '')</tbody>
+</table></div>
+
+<h2>Variants</h2>
+<p>Players are not told which variant they are looking at. A change listed here replaces the tier's number; larger bases also get a few extra defences.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Variant</th><th scope="col">Weight</th><th scope="col">Sizes</th><th scope="col">Changes</th><th scope="col">Floor plans</th></tr></thead>
+<tbody>$($variantRows -join '')</tbody>
+</table></div>
+
+<h2>Floor plans</h2>
+<p>All $(@($designs.layouts).Count) plans, seen from above, at each size. <span class="key cell-key"></span> a room <span class="key core-key"></span> the core. Some plans look alike when small.</p>
+<div class="layouts">
+$($layoutCards -join "`n")
+</div>
+</div>
+"@
+New-Page -Title 'Raid base designs - RogueRust Plugins' -Description 'The floor plans, tiers and variants RogueRustRaidBases builds.' -Body $designBody |
+    Set-Content -Path (Join-Path $OutputDirectory 'designs.html') -Encoding utf8
 
 New-Page -Title 'Page not found - RogueRust Plugins' -Description 'Page not found.' `
     -Body '<section class="hero"><h1>Page not found</h1><p>That page does not exist. <a href="index.html">Back to the plugin list</a>.</p></section>' |

@@ -22,6 +22,10 @@
 - **1.1.0:** Level 1 to 4 loot with guns, ammo, clothing and resources per tier, and stocked tool cupboards. Upgrading replaces the tiers and loot tables; the old config is kept as `.1.0.bak`. Guns, tools and clothing can drop skinned (RogueRustSkins), bases can take building skins and colours, and they can no longer be demolished, rotated or bulk-changed.
 - **1.0.0:** First release.
 
+## Designs
+
+The floor plans, tiers and variants are drawn on the [raid base designs page](https://plugins.roguegaming.com.au/designs.html).
+
 ## Features
 
 - **Generated bases:** a core room with the tool cupboard and loot, behind one or two layers of walled rooms. There is one door from outside and one into each room on the way in, so there is no straight run to the core. Rooms off that path have no door at all: they are sealed, and the only way in is through a wall.

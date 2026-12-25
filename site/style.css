@@ -306,3 +306,23 @@ nav { display: flex; gap: 1.1rem; flex-wrap: wrap; }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* Raid base designs */
+.designs { max-width: 70rem; margin: 0 auto; }
+.designs h2 { margin: var(--space-6) 0 var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); font-size: 1.3rem; }
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.table-scroll table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.table-scroll th, .table-scroll td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+.table-scroll thead th { background: var(--surface); color: var(--muted); font-weight: 600; }
+.table-scroll td.wrap { white-space: normal; min-width: 13rem; }
+.table-scroll td.short { min-width: 8rem; }
+.layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--space-4); }
+.layout { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.layout h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.plans { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
+.plan { margin: 0; text-align: center; }
+.plan svg { display: block; margin: 0 auto; }
+.plan figcaption { color: var(--muted); font-size: 0.75rem; }
+.plan .cell, .cell-key { fill: var(--line-strong); background: var(--line-strong); }
+.plan .core, .core-key { fill: var(--brand); background: var(--brand); }
+.key { display: inline-block; width: 0.75em; height: 0.75em; margin: 0 0.15em 0 0.6em; }
