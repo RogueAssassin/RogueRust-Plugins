@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.6.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.6.1")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.6.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
+        private const string PluginVersion = "1.6.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 89);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -626,10 +626,10 @@ namespace Oxide.Plugins
         #region Building
 
         // Chooses a variant, a size, a floor plan and a place (or uses the one given) and builds there. Returns why it could not, or null.
-        private string Spawn(Tier tier, Vector3? where, string layout = null)
+        private string Spawn(Tier tier, Vector3? where, string layout = null, Variant wanted = null)
         {
             if (_bases.Any(other => !other.Built)) return "Another base is still being built.";
-            Variant variant = PickVariant(tier);
+            Variant variant = wanted ?? PickVariant(tier);
             Tier resolved = Resolve(tier, variant);
 
             StructureSite site;
@@ -1301,20 +1301,21 @@ namespace Oxide.Plugins
                 {
                     Tier tier = args.Length > 1 ? FindTier(args[1]) : PickTier();
                     if (tier == null) return RogueCommandResult.Fail("Tiers: " + string.Join(", ", _config.Tiers.Select(t => t.Name)));
-                    // /raidbase spawn [tier] [layout] [here], in any order after the tier.
+                    // /raidbase spawn [tier] [variant] [layout] [here], in any order after the tier.
                     Vector3? where = null;
                     string layout = null;
+                    Variant variant = null;
                     for (int i = 2; i < args.Length; i++)
                     {
                         if (args[i].Equals("here", StringComparison.OrdinalIgnoreCase))
                             where = player.transform.position + player.eyes.HeadForward() * 15f;
-                        else if ((layout = Rogue.Structures.FindShape(args[i])) == null)
-                            return RogueCommandResult.Fail("Layouts: " + string.Join(", ", Rogue.Structures.Shapes));
+                        else if (!TryChoose(tier, args[i], ref variant, ref layout))
+                            return RogueCommandResult.Fail(Choices(tier));
                     }
-                    string problem = Spawn(tier, where, layout);
-                    return problem == null ? RogueCommandResult.Ok("Building a " + tier.Name + " raid base.") : RogueCommandResult.Fail(problem);
+                    string problem = Spawn(tier, where, layout, variant);
+                    return problem == null ? RogueCommandResult.Ok(Building(tier, variant)) : RogueCommandResult.Fail(problem);
                 }
-                return RogueCommandResult.Fail("/raidbase spawn [tier] [layout] [here] | clear | cost");
+                return RogueCommandResult.Fail("/raidbase spawn [tier] [variant] [layout] [here] | clear | cost");
             }
 
             Base[] up = _bases.Where(raid => raid.Built).ToArray();
@@ -1325,7 +1326,7 @@ namespace Oxide.Plugins
                 Mathf.Max(1, Mathf.CeilToInt((raid.Expires - now) / 60f))))));
         }
 
-        // For the server console and schedulers: rrraid.spawn [tier] [layout]
+        // For the server console and schedulers: rrraid.spawn [tier] [variant] [layout]
         private void SpawnConsoleCommand(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player();
@@ -1333,9 +1334,34 @@ namespace Oxide.Plugins
             if (!_ready) { arg.ReplyWith("Raid bases are not ready."); return; }
             Tier tier = arg.Args != null && arg.Args.Length > 0 ? FindTier(arg.Args[0].ToString()) : PickTier();
             if (tier == null) { arg.ReplyWith("Tiers: " + string.Join(", ", _config.Tiers.Select(t => t.Name))); return; }
-            string layout = arg.Args != null && arg.Args.Length > 1 ? Rogue.Structures.FindShape(arg.Args[1].ToString()) : null;
-            if (arg.Args != null && arg.Args.Length > 1 && layout == null) { arg.ReplyWith("Layouts: " + string.Join(", ", Rogue.Structures.Shapes)); return; }
-            arg.ReplyWith(Spawn(tier, null, layout) ?? "Building a " + tier.Name + " raid base.");
+            string layout = null;
+            Variant variant = null;
+            for (int i = 1; arg.Args != null && i < arg.Args.Length; i++)
+                if (!TryChoose(tier, arg.Args[i].ToString(), ref variant, ref layout)) { arg.ReplyWith(Choices(tier)); return; }
+            arg.ReplyWith(Spawn(tier, null, layout, variant) ?? Building(tier, variant));
+        }
+
+        // A word after the tier names either one of that tier's variants or a floor plan.
+        private bool TryChoose(Tier tier, string word, ref Variant variant, ref string layout)
+        {
+            Variant named = tier.Variants == null ? null : tier.Variants.FirstOrDefault(entry => entry != null &&
+                string.Equals((entry.Name ?? string.Empty).Replace(" ", string.Empty), word, StringComparison.OrdinalIgnoreCase));
+            if (named != null) { variant = named; return true; }
+            string shape = Rogue.Structures.FindShape(word);
+            if (shape == null) return false;
+            layout = shape;
+            return true;
+        }
+
+        private string Choices(Tier tier)
+        {
+            string variants = tier.Variants == null ? string.Empty : string.Join(", ", tier.Variants.Where(entry => entry != null).Select(entry => entry.Name));
+            return tier.Name + " variants: " + variants + ". Layouts: " + string.Join(", ", Rogue.Structures.Shapes);
+        }
+
+        private static string Building(Tier tier, Variant variant)
+        {
+            return "Building a " + tier.Name + (variant == null ? string.Empty : " " + variant.Name) + " raid base.";
         }
 
         private Tier FindTier(string name)

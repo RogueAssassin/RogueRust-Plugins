@@ -2,7 +2,7 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.6.0`  
+**Version:** `1.6.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.89 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.6.1:** The spawn commands take a variant name, so an admin can build a particular one, for example `/raidbase spawn expert gauntlet here`.
 - **1.6.0:** The explosives it costs to get in are put back. For every base the plugin works out the cheapest way through each door on the way in (rockets, satchels, C4 or beancans, from the doors' real health and the explosives' real damage), turns that into sulfur, and puts back a percentage of it in the core boxes: Easy 100%, Medium 125%, Hard 150%, Expert 200%. A loot counter above the hotbar shows each nearby player how many items are left in the base and turns to "cleared" at zero. Ten new layouts and indoor guard turrets (RogueRust 4.4.89). Doors get tougher the deeper you go, decoy doors lead into trapped side rooms, indoor guard turrets stay off until the base is first attacked, and every core holds a guaranteed share of loot. Older variant settings are replaced by the new defaults once (the old file is kept as `.1.5.bak`).
 
 - **1.5.1:** Bases on sloping ground are checked before they are built: a plan is thrown away if the terrain would come up through a floor or an item would stand under the ground, and another place is tried. The way in is put where the doorstep is closest to the ground outside, with a stair outside the door when it is more than a step up (and no entrance is used that a stair cannot reach, such as the edge of a cliff). The log line for each base says if anything ended up below the ground. The default for the largest height difference under a terraced base is now 3.5 m (a 3.5 m setting is lowered once).
@@ -186,10 +187,10 @@ Each item below shows its amount, then its chance on each draw from that table.
 | Command | Who | What it does |
 |---|---|---|
 | `/raidbase` (or `/rb`) | Players | Lists the bases, their grid square and time left |
-| `/raidbase spawn [tier] [layout] [here]` | Admins | Builds a base somewhere suitable, or in front of you. The layout is any shape name, written as one word (`octagon`, `lshape`, `fatcross`, `courtyard`); leave it out to let the variant choose. The size always comes from the variant |
+| `/raidbase spawn [tier] [variant] [layout] [here]` | Admins | Builds a base somewhere suitable, or in front of you. After the tier, in any order: one of its variants (`gauntlet`), a floor plan written as one word (`fourtowers`), and `here` |
 | `/raidbase clear` | Admins | Removes every raid base |
 | `/raidbase cost` | Admins | For each base: its doors, how many rockets, satchels or C4 each takes, the explosives put back and the items left |
-| `rrraid.spawn [tier] [layout]` | Console, admins | Builds a base, for schedulers |
+| `rrraid.spawn [tier] [variant] [layout]` | Console, admins | Builds a base, for schedulers |
 
 ## Configuration
 
