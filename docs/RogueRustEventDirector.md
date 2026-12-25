@@ -1,6 +1,6 @@
 # RogueRust Event Director
 
-**Version:** `1.5.0`  
+**Version:** `1.5.1`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -26,6 +26,7 @@ Performance-focused world-event scheduling and CH47 crate direction powered by R
 
 ## Recent Changes
 
+- **1.5.1:** The Cargo Ship starts closer in, at 65% of the world size from the middle. It started at the full world size, beyond the edge of the world, so the game destroyed some of its scientists and crates as it arrived.
 - **1.5.0:** The game's own monument Chinooks can run alongside this plugin's. Set the Chinook `Disable Vanilla Spawns` to `false` and they spawn and drop their crates at monuments as in vanilla. Only the Chinooks this plugin spawns get directed drops over the map. A new Drop Director option puts the game's Chinooks under the director too.
 - **1.4.7:** The Cargo Ship no longer spawns in a single tick. Building the ship and spawning it took 163 ms together on a test server (reported as critical by `roguerust.performance`); the two steps now run on consecutive ticks and are timed separately as `cargo-create` and `cargo-spawn`, so any remaining cost can be seen. If the plugin unloads between the two steps, the half-built ship is removed.
 - **1.4.6:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerusteventdirector.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.

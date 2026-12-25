@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.5.0")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.5.1")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.5.0";
+    private const string PluginVersion = "1.5.1";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 0);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 1);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -489,7 +489,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     private bool SpawnCargoShip()
     {
-        float edge = Math.Max(500f, World.WorldSize);
+        // Well out to sea, but inside the world the game allows. At the full world size the ship started beyond that
+        // edge, and its scientists and crates were destroyed as being in an invalid position.
+        float edge = Math.Max(500f, World.WorldSize * 0.65f);
         double angle;
 
         lock (_random)
