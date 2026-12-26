@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.4.2")]
-    [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.5.0")]
+    [Description("Auto lock, auto close, helicopter code locks and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.4.2";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 2);
+        private const string PluginVersion = "1.5.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -60,6 +60,19 @@ namespace Oxide.Plugins
             public Dictionary<ulong, HashSet<ulong>> Granted = new Dictionary<ulong, HashSet<ulong>>();
             // Code locks this plugin put an ally on the guest list of: lock id -> players added.
             public Dictionary<ulong, HashSet<ulong>> Guests = new Dictionary<ulong, HashSet<ulong>>();
+            // Code locks fitted to helicopters: helicopter id -> what is needed to put the lock back.
+            public Dictionary<ulong, HeliLockRecord> HeliLocks = new Dictionary<ulong, HeliLockRecord>();
+        }
+
+        private sealed class HeliLockRecord
+        {
+            public ulong Owner;
+            public ulong LockId;
+            public string Code = string.Empty;
+            public string GuestCode = string.Empty;
+            public bool Locked = true;
+            public List<ulong> Allowed = new List<ulong>();
+            public List<ulong> Guests = new List<ulong>();
         }
 
         #region Configuration
@@ -97,8 +110,28 @@ namespace Oxide.Plugins
             [JsonProperty("Seconds Between Full Cupboard Checks (15-600)", Order = 70)] public float CheckSeconds = 60f;
         }
 
+        private sealed class HeliLockConfig
+        {
+            [JsonProperty("Enabled", Order = 10)] public bool Enabled = true;
+            [JsonProperty("Lock Position On Each Helicopter (Sideways, Up, Forward In Metres)", Order = 20)]
+            public Dictionary<string, float[]> Positions = DefaultHeliPositions();
+            [JsonProperty("Lock Turn On Each Helicopter (Degrees; 0 Faces The Keypad Out Of The Left Side)", Order = 30)]
+            public Dictionary<string, float> Turns = new Dictionary<string, float>();
+        }
+
+        private static Dictionary<string, float[]> DefaultHeliPositions()
+        {
+            return new Dictionary<string, float[]>
+            {
+                ["minicopter.entity"] = new[] { -0.32f, 0.85f, 0.25f },
+                ["scraptransporthelicopter"] = new[] { -1.25f, 1.45f, 1.9f },
+                ["attackhelicopter.entity"] = new[] { -0.62f, 1.35f, 0.9f }
+            };
+        }
+
         private sealed class Configuration
         {
+            [JsonProperty("Helicopter Locks", Order = 35)] public HeliLockConfig Helicopters = new HeliLockConfig();
             [JsonProperty("Auto Lock", Order = 10)] public AutoLockConfig AutoLock = new AutoLockConfig();
             [JsonProperty("Auto Close", Order = 20)] public AutoCloseConfig AutoClose = new AutoCloseConfig();
             [JsonProperty("Team And Clan Sharing", Order = 30)] public SharingConfig Sharing = new SharingConfig();
@@ -133,6 +166,9 @@ namespace Oxide.Plugins
             if (_config.AutoClose == null) _config.AutoClose = new AutoCloseConfig();
             if (_config.Sharing == null) _config.Sharing = new SharingConfig();
             if (_config.Prefix == null) _config.Prefix = string.Empty;
+            if (_config.Helicopters == null) _config.Helicopters = new HeliLockConfig();
+            if (_config.Helicopters.Positions == null) _config.Helicopters.Positions = DefaultHeliPositions();
+            if (_config.Helicopters.Turns == null) _config.Helicopters.Turns = new Dictionary<string, float>();
 
             AutoCloseConfig close = _config.AutoClose;
             close.MinimumSeconds = Mathf.Clamp(close.MinimumSeconds, 1f, 300f);
@@ -155,6 +191,8 @@ namespace Oxide.Plugins
 
         private void Init()
         {
+            // Subscribed only while somebody is holding a code lock.
+            Unsubscribe(nameof(OnPlayerInput));
         }
 
         private void OnServerInitialized()
@@ -174,6 +212,9 @@ namespace Oxide.Plugins
             if (_data.Players == null) _data.Players = new Dictionary<ulong, PlayerSettings>();
             if (_data.Granted == null) _data.Granted = new Dictionary<ulong, HashSet<ulong>>();
             if (_data.Guests == null) _data.Guests = new Dictionary<ulong, HashSet<ulong>>();
+            if (_data.HeliLocks == null) _data.HeliLocks = new Dictionary<ulong, HeliLockRecord>();
+            // Entity ids start again on a new map, so last wipe's helicopters mean nothing.
+            if (_newSave) { _data.HeliLocks.Clear(); _newSave = false; }
 
             // One scan at start; spawn and kill hooks keep the set current after that.
             foreach (BaseNetworkable entity in BaseNetworkable.serverEntities)
@@ -183,6 +224,8 @@ namespace Oxide.Plugins
             }
 
             _ready = true;
+            RestoreHeliLocks();
+            foreach (BasePlayer player in BasePlayer.activePlayerList) TrackLockHolder(player, player.GetActiveItem());
             ReconcileAll();
             Repeat(TimeSpan.FromSeconds(_config.Sharing.CheckSeconds), ReconcileAll, "locker-check");
         }
@@ -190,7 +233,12 @@ namespace Oxide.Plugins
         private void Unload()
         {
             Rogue.Ui.DestroyOwner(Name);
-            if (_ready) SaveData(DataKey, _data);
+            if (_ready)
+            {
+                CaptureHeliLocks();
+                SaveData(DataKey, _data);
+            }
+            _lockHolders.Clear();
             _cupboards.Clear();
             _clans.Clear();
             _codeLocks.Clear();
@@ -413,6 +461,7 @@ namespace Oxide.Plugins
         {
             if (codeLock == null) return;
             _codeLocks.Remove(codeLock);
+            ForgetHeliLock(codeLock);
             if (codeLock.net != null && _data != null && _data.Guests.Remove(codeLock.net.ID.Value)) _dirty = true;
         }
 
@@ -770,6 +819,322 @@ namespace Oxide.Plugins
 
         #endregion
 
+        #region Helicopter locks
+
+        // Helicopters have no lock slot, so a real code lock is attached to the body and the plugin keeps people without
+        // access out of the seats, the fuel and the storage. The lock is saved by the game with the helicopter, and a copy
+        // of its code and access list is kept in the plugin's data so it can be put back if it is ever missing.
+        private const string CodeLockPrefab = "assets/prefabs/locks/keypad/lock.code.prefab";
+        private const float HeliReach = 5f;
+        private readonly HashSet<ulong> _lockHolders = new HashSet<ulong>();
+        private bool _newSave;
+
+        private void OnNewSave(string filename)
+        {
+            _newSave = true;
+        }
+
+        private void OnServerSave()
+        {
+            if (!_ready || _data.HeliLocks.Count == 0) return;
+            CaptureHeliLocks();
+            Save();
+        }
+
+        private void OnActiveItemChanged(BasePlayer player, Item oldItem, Item newItem)
+        {
+            if (_ready) TrackLockHolder(player, newItem);
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player)
+        {
+            if (player != null) TrackLockHolder(player, null);
+        }
+
+        private void TrackLockHolder(BasePlayer player, Item item)
+        {
+            if (player == null || player.IsNpc) return;
+            bool holding = _config.Helicopters.Enabled && item != null && item.info.itemid == _codeLockItemId;
+            if (holding) _lockHolders.Add(player.userID);
+            else _lockHolders.Remove(player.userID);
+            if (_lockHolders.Count != 0) Subscribe(nameof(OnPlayerInput));
+            else Unsubscribe(nameof(OnPlayerInput));
+        }
+
+        // Clicking a helicopter with a code lock in hand fits it.
+        private void OnPlayerInput(BasePlayer player, InputState input)
+        {
+            if (!_ready || player == null || input == null || !input.WasJustPressed(BUTTON.FIRE_PRIMARY)) return;
+            if (!_lockHolders.Contains(player.userID)) return;
+            PlayerHelicopter heli = LookedAtHelicopter(player);
+            if (heli != null && LockOf(heli) == null) FitHeliLock(player, heli);
+        }
+
+        private static PlayerHelicopter HeliOf(BaseEntity entity)
+        {
+            for (int depth = 0; entity != null && depth < 4; depth++, entity = entity.GetParentEntity())
+                if (entity is PlayerHelicopter heli) return heli;
+            return null;
+        }
+
+        private static PlayerHelicopter LookedAtHelicopter(BasePlayer player)
+        {
+            RaycastHit hit;
+            if (!Physics.Raycast(player.eyes.HeadRay(), out hit, HeliReach, -5, QueryTriggerInteraction.Ignore)) return null;
+            return HeliOf(hit.GetEntity());
+        }
+
+        private static CodeLock LockOf(PlayerHelicopter heli)
+        {
+            if (heli == null || heli.children == null) return null;
+            foreach (BaseEntity child in heli.children)
+                if (child is CodeLock codeLock && !codeLock.IsDestroyed) return codeLock;
+            return null;
+        }
+
+        private bool FitHeliLock(BasePlayer player, PlayerHelicopter heli)
+        {
+            if (!_config.Helicopters.Enabled || _codeLockItemId == 0 || heli.net == null || !HasUse(player.userID)) return false;
+            if (LockOf(heli) != null) { Reply(player, "Heli.HasLock"); return false; }
+            if (heli.OwnerID != 0UL && heli.OwnerID != player.userID && !Allied(heli.OwnerID, player.userID)) { Reply(player, "Heli.NotYours"); return false; }
+            foreach (BasePlayer other in BasePlayer.activePlayerList)
+                if (other != player && other.isMounted && HeliOf(other.GetMounted()) == heli) { Reply(player, "Heli.Occupied"); return false; }
+            if (player.inventory.GetAmount(_codeLockItemId, true, false) < 1) { Reply(player, "Lock.NoItem"); return false; }
+
+            PlayerSettings settings = Read(player.userID);
+            var record = new HeliLockRecord { Owner = player.userID, Code = IsCode(settings.Code) ? settings.Code : RandomCode() };
+            record.Allowed.Add(player.userID);
+            if (CreateHeliLock(heli, record) == null) return false;
+
+            player.inventory.Take(null, _codeLockItemId, 1, true);
+            Save();
+            Reply(player, "Heli.Fitted", record.Code);
+            return true;
+        }
+
+        private CodeLock CreateHeliLock(PlayerHelicopter heli, HeliLockRecord record)
+        {
+            CodeLock codeLock = GameManager.server.CreateEntity(CodeLockPrefab) as CodeLock;
+            if (codeLock == null) return null;
+
+            codeLock.SetParent(heli);
+            codeLock.transform.localPosition = HeliLockPosition(heli);
+            codeLock.transform.localRotation = HeliLockRotation(heli);
+            codeLock.OwnerID = record.Owner;
+            codeLock.code = record.Code;
+            codeLock.hasCode = record.Code.Length != 0;
+            codeLock.guestCode = record.GuestCode;
+            codeLock.hasGuestCode = record.GuestCode.Length != 0;
+            codeLock.whitelistPlayers.AddRange(record.Allowed);
+            codeLock.guestPlayers.AddRange(record.Guests);
+            codeLock.Spawn();
+            using (var flags = codeLock.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
+                flags.Set(BaseEntity.Flags.Locked, record.Locked && codeLock.hasCode);
+            DisableColliders(codeLock);
+
+            record.LockId = codeLock.net.ID.Value;
+            _data.HeliLocks[heli.net.ID.Value] = record;
+            return codeLock;
+        }
+
+        // A solid collider parented to a helicopter would become part of its body and upset how it flies.
+        private static void DisableColliders(CodeLock codeLock)
+        {
+            foreach (Collider collider in codeLock.GetComponentsInChildren<Collider>())
+                collider.enabled = false;
+        }
+
+        private Vector3 HeliLockPosition(PlayerHelicopter heli)
+        {
+            float[] position;
+            if (_config.Helicopters.Positions.TryGetValue(heli.ShortPrefabName, out position) && position != null && position.Length == 3)
+                return new Vector3(position[0], position[1], position[2]);
+            return new Vector3(0f, 1f, 0f);
+        }
+
+        private Quaternion HeliLockRotation(PlayerHelicopter heli)
+        {
+            float turn;
+            _config.Helicopters.Turns.TryGetValue(heli.ShortPrefabName, out turn);
+            return Quaternion.Euler(0f, turn, 0f);
+        }
+
+        // A lock that is not where the settings put it is fitted again with the same owner, code and access list, which
+        // is the one way every player's game is sure to show it in its new place.
+        private void RefitIfMoved(PlayerHelicopter heli, CodeLock codeLock, HeliLockRecord record)
+        {
+            if ((codeLock.transform.localPosition - HeliLockPosition(heli)).sqrMagnitude < 0.0001f &&
+                Quaternion.Angle(codeLock.transform.localRotation, HeliLockRotation(heli)) < 1f) return;
+
+            record.LockId = codeLock.net.ID.Value;
+            CaptureHeliLocks();
+            codeLock.Kill();
+            CodeLock moved = CreateHeliLock(heli, record);
+            if (moved != null) _codeLocks.Add(moved);
+        }
+
+        // Runs once at start: forgets helicopters that are gone, and puts back any lock that did not come back with its helicopter.
+        private void RestoreHeliLocks()
+        {
+            if (_data.HeliLocks.Count == 0) return;
+            int kept = 0, restored = 0;
+            foreach (ulong id in new List<ulong>(_data.HeliLocks.Keys))
+            {
+                PlayerHelicopter heli = BaseNetworkable.serverEntities.Find(new NetworkableId(id)) as PlayerHelicopter;
+                if (heli == null || heli.IsDestroyed) { _data.HeliLocks.Remove(id); continue; }
+
+                HeliLockRecord record = _data.HeliLocks[id];
+                CodeLock codeLock = LockOf(heli);
+                if (codeLock != null)
+                {
+                    record.LockId = codeLock.net.ID.Value;
+                    DisableColliders(codeLock);
+                    RefitIfMoved(heli, codeLock, record);
+                    kept++;
+                }
+                else
+                {
+                    if (record.Allowed == null) record.Allowed = new List<ulong>();
+                    if (record.Guests == null) record.Guests = new List<ulong>();
+                    record.Code = record.Code ?? string.Empty;
+                    record.GuestCode = record.GuestCode ?? string.Empty;
+                    codeLock = CreateHeliLock(heli, record);
+                    if (codeLock == null) continue;
+                    _codeLocks.Add(codeLock);
+                    restored++;
+                }
+            }
+            Save();
+            LogInformation("Data", "Helicopter locks: " + kept + " kept with their helicopter, " + restored + " put back from saved data.");
+        }
+
+        // Players can change the code at the lock itself, so the saved copy is refreshed when the server saves.
+        private void CaptureHeliLocks()
+        {
+            foreach (KeyValuePair<ulong, HeliLockRecord> pair in _data.HeliLocks)
+            {
+                CodeLock codeLock = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Value.LockId)) as CodeLock;
+                if (codeLock == null || codeLock.IsDestroyed) continue;
+                HeliLockRecord record = pair.Value;
+                record.Code = codeLock.hasCode ? codeLock.code : string.Empty;
+                record.GuestCode = codeLock.hasGuestCode ? codeLock.guestCode : string.Empty;
+                record.Locked = codeLock.IsLocked();
+                record.Allowed = new List<ulong>(codeLock.whitelistPlayers);
+                record.Guests = new List<ulong>(codeLock.guestPlayers);
+                // Team and clan guests are added again by the plugin, so they are not part of the saved copy.
+                HashSet<ulong> granted;
+                if (_data.Guests.TryGetValue(record.LockId, out granted)) record.Guests.RemoveAll(granted.Contains);
+            }
+        }
+
+        private void ForgetHeliLock(CodeLock codeLock)
+        {
+            if (codeLock.net == null || _data == null || _data.HeliLocks.Count == 0) return;
+            ulong lockId = codeLock.net.ID.Value;
+            foreach (KeyValuePair<ulong, HeliLockRecord> pair in _data.HeliLocks)
+            {
+                if (pair.Value.LockId != lockId) continue;
+                _data.HeliLocks.Remove(pair.Key);
+                Save();
+                return;
+            }
+        }
+
+        private bool MayUseHelicopter(BasePlayer player, PlayerHelicopter heli)
+        {
+            CodeLock codeLock = LockOf(heli);
+            if (codeLock == null || !codeLock.IsLocked()) return true;
+            if (codeLock.whitelistPlayers.Contains(player.userID) || codeLock.guestPlayers.Contains(player.userID)) return true;
+            return _config.Sharing.Locks && Entitled(codeLock.OwnerID, player.userID, codeLock);
+        }
+
+        private object RefuseIfLocked(BasePlayer player, BaseEntity entity)
+        {
+            if (!_ready || !_config.Helicopters.Enabled || player == null || player.IsNpc) return null;
+            PlayerHelicopter heli = HeliOf(entity);
+            if (heli == null || MayUseHelicopter(player, heli)) return null;
+            Reply(player, "Heli.Locked");
+            return false;
+        }
+
+        private object CanMountEntity(BasePlayer player, BaseMountable mountable)
+        {
+            return RefuseIfLocked(player, mountable);
+        }
+
+        private object CanLootEntity(BasePlayer player, StorageContainer container)
+        {
+            return RefuseIfLocked(player, container);
+        }
+
+        private object OnVehiclePush(BaseVehicle vehicle, BasePlayer player)
+        {
+            return RefuseIfLocked(player, vehicle);
+        }
+
+        // Only the person who fitted it can take a helicopter's lock off.
+        private object CanPickupLock(BasePlayer player, BaseLock baseLock)
+        {
+            if (!_ready || player == null || baseLock == null || HeliOf(baseLock.GetParentEntity()) == null) return null;
+            return baseLock.OwnerID == player.userID ? null : (object)false;
+        }
+
+        [RogueCommand("helilock", Description = "Fits a code lock to the helicopter you are looking at, or takes yours off.",
+            Usage = "/helilock", Category = "Locker", CooldownSeconds = 1, AllowConsole = false)]
+        private RogueCommandResult HeliLockCommand(RogueCommandContext context, string[] args)
+        {
+            BasePlayer player = context.NativePlayer;
+            if (player == null) return RogueCommandResult.Fail("This command can only be used in game.");
+            if (!_ready || !_config.Helicopters.Enabled || !HasUse(player.userID)) return RogueCommandResult.Fail(Message("Error.NotReady", player));
+            PlayerHelicopter heli = LookedAtHelicopter(player);
+            if (heli == null) return RogueCommandResult.Fail(_config.Prefix + Message("Heli.LookAt", player));
+
+            if (args != null && (args.Length == 4 || args.Length == 5) && args[0].Equals("move", StringComparison.OrdinalIgnoreCase))
+                return MoveHeliLock(player, heli, args);
+
+            CodeLock codeLock = LockOf(heli);
+            if (codeLock == null) FitHeliLock(player, heli);
+            else if (codeLock.OwnerID != player.userID) Reply(player, "Heli.NotYours");
+            else
+            {
+                codeLock.Kill();
+                Item item = ItemManager.CreateByItemID(_codeLockItemId, 1);
+                if (item != null) player.GiveItem(item);
+                Reply(player, "Heli.Removed");
+            }
+            return RogueCommandResult.Ok(string.Empty);
+        }
+
+        // Admins can place the lock by eye: /helilock move sideways up forward [turn], while looking at that kind of helicopter.
+        private RogueCommandResult MoveHeliLock(BasePlayer player, PlayerHelicopter heli, string[] args)
+        {
+            if (!player.IsAdmin) return RogueCommandResult.Fail("Admins only.");
+            var position = new float[3];
+            for (int index = 0; index < 3; index++)
+                if (!float.TryParse(args[index + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out position[index]) || Mathf.Abs(position[index]) > 10f)
+                    return RogueCommandResult.Fail("Use /helilock move sideways up forward [turn], for example /helilock move -0.3 0.9 0.2 0.");
+
+            float turn = 0f;
+            if (args.Length == 5 && !float.TryParse(args[4], NumberStyles.Float, CultureInfo.InvariantCulture, out turn))
+                return RogueCommandResult.Fail("The turn is a number of degrees, for example 0, 90 or 180.");
+
+            _config.Helicopters.Positions[heli.ShortPrefabName] = position;
+            if (args.Length == 5) _config.Helicopters.Turns[heli.ShortPrefabName] = turn % 360f;
+            SaveConfig();
+
+            // Put this helicopter's lock back at the new spot so the change can be seen at once.
+            CodeLock codeLock = LockOf(heli);
+            HeliLockRecord record;
+            if (codeLock != null && _data.HeliLocks.TryGetValue(heli.net.ID.Value, out record))
+            {
+                RefitIfMoved(heli, codeLock, record);
+                Save();
+            }
+            return RogueCommandResult.Ok(_config.Prefix + "Lock position for " + heli.ShortPrefabName + " saved.");
+        }
+
+        #endregion
+
         #region Settings panel
 
         // The panel is built when it is opened and again after each change, so it costs nothing while closed.
@@ -1092,7 +1457,14 @@ namespace Oxide.Plugins
                     ["Usage.Lock"] = "Use /autolock on, /autolock off or /autolock code 1234.",
                     ["Usage.Close"] = "Use /autoclose on, /autoclose off or /autoclose 10.",
                     ["Usage.Share"] = "Use /teamaccess on or /teamaccess off.",
-                    ["Error.NotReady"] = "Locker is not available right now."
+                    ["Error.NotReady"] = "Locker is not available right now.",
+                    ["Heli.Fitted"] = "A code lock was fitted to the helicopter. The code is {0}.",
+                    ["Heli.Removed"] = "The helicopter lock was taken off.",
+                    ["Heli.Locked"] = "That helicopter is locked.",
+                    ["Heli.HasLock"] = "That helicopter already has a lock.",
+                    ["Heli.NotYours"] = "That helicopter or its lock belongs to someone else.",
+                    ["Heli.Occupied"] = "You cannot lock a helicopter while someone else is in it.",
+                    ["Heli.LookAt"] = "Look at a helicopter, within a few metres."
                 };
             }
         }

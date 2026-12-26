@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.4.2`  
+**Version:** `1.5.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.5.0:** Code locks can be fitted to minicopters, scrap helicopters and attack helicopters. They are saved over restarts. New command `/helilock` and new settings under `Helicopter Locks`.
 - **1.4.1:** The regular check of guest lists asks the team and clan question once per owner and player instead of once per lock, so it stays light on servers with thousands of code locks.
 - **1.4.0:** Team and clan members are put on a code lock's guest list as soon as the lock has a code, wherever they are standing, instead of only when they came near it. Newly placed locks, changed codes, team changes and `/teamaccess` are picked up within a few seconds.
 - **1.3.1:** The guest list scan asks the team and clan question once per owner and player in each pass instead of once per lock, which matters when a player stands in a large base of strangers.
@@ -23,6 +24,7 @@
 
 ## Features
 
+- **Helicopter code locks:** hold a code lock, look at a helicopter and click (or type `/helilock`). It takes your Locker code, or a random one, and is locked at once. People without access cannot take a seat, push it, or open its fuel or storage. You, your team and clan, and anyone who enters the code get in. It does not stop the helicopter being shot down. The lock is lost with the helicopter. It is saved over restarts, and a copy of its code and access list is kept in the plugin's data in case it has to be put back.
 - **Settings panel:** `/locker` opens a panel with a button for each setting. It is built when opened and redrawn after each change, so it costs nothing while closed.
 - **Auto lock:** a door, hatch, gate or storage box you place gets a code lock from your inventory. Pick your own four-digit code, or get a random one each time. The owner is let in without typing it.
 - **Anything with a lock slot:** the plugin asks the game whether the entity takes a lock rather than keeping its own table of positions, so it uses the game's own placement. The metal shop front and tool cupboards are left alone.
@@ -48,6 +50,8 @@
 | `/autolock code 1234` | Players | Sets the code new locks get. `/autolock code` alone goes back to a random code |
 | `/autoclose [on\|off\|seconds]` | Players | Turns auto close on or off, or sets the delay in seconds |
 | `/teamaccess [on\|off]` (or `/ta`) | Players | Turns sharing locks and cupboards with your team and clan on or off |
+| `/helilock` | Players | Fits a code lock to the helicopter you are looking at, or takes yours off |
+| `/helilock move x y z [turn]` | Admins | Moves where the lock sits on that kind of helicopter (sideways, up, forward in metres, and optionally its turn in degrees) |
 | `/lockwhy` | Admins | Explains why the lock you are looking at does or does not open for you |
 
 ## Configuration
@@ -73,6 +77,14 @@
 | `Default Close Delay Seconds` | `10` | Kept between the minimum and maximum |
 | `Minimum Close Delay Seconds` | `3` | |
 | `Maximum Close Delay Seconds` | `60` | |
+
+**Helicopter Locks**
+
+| Option | Default | Notes |
+|---|---|---|
+| `Enabled` | `true` | |
+| `Lock Position On Each Helicopter (Sideways, Up, Forward In Metres)` | one per helicopter | Change it here or with `/helilock move` |
+| `Lock Turn On Each Helicopter (Degrees; 0 Faces The Keypad Out Of The Left Side)` | none (0) | Change it here or with `/helilock move` |
 
 **Team And Clan Sharing**
 
