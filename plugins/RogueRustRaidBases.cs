@@ -11,13 +11,13 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.6.1")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.7.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.6.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 1);
-        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 89);
+        private const string PluginVersion = "1.7.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 7, 0);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 91);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustraidbases.admin";
@@ -56,6 +56,12 @@ namespace Oxide.Plugins
             public readonly List<AutoTurret> Guards = new List<AutoTurret>();
             public readonly Dictionary<int, float> FloorY = new Dictionary<int, float>();
             public bool Dormant;
+            public float Span;
+            public int CoreRoom = -1;
+            public int DefenderSquad;
+            public readonly List<int> Squads = new List<int>();
+            public readonly HashSet<int> DoorRooms = new HashSet<int>();
+            public readonly List<KeyValuePair<int, Vector3>> Floors = new List<KeyValuePair<int, Vector3>>();
             public int ItemsStart;
             public int ItemsLeft;
             public float BreachSulfur;
@@ -94,6 +100,7 @@ namespace Oxide.Plugins
             [JsonProperty("Announce Spawns And Removals In Chat")] public bool Announce = true;
             [JsonProperty("Show On The Map")] public bool Markers = true;
             [JsonProperty("Indoor Guard Turrets Stay Off Until The Base Is Attacked")] public bool DormantGuards = true;
+            [JsonProperty("Scientists Guard Raid Bases")] public bool Scientists = true;
             [JsonProperty("Chance A Gun, Tool Or Clothing Item Is Skinned (Percent)")] public float SkinChance = 75f;
         }
 
@@ -150,6 +157,9 @@ namespace Oxide.Plugins
             [JsonProperty("Turret Ammunition")] public string TurretAmmo = "ammo.pistol";
             [JsonProperty("Turret Ammunition Amount")] public int TurretRounds = 60;
             [JsonProperty("Shotgun Traps (0-8)")] public int Traps = 0;
+            [JsonProperty("Outdoor Guards (0-8, Scientists Around The Base)")] public int Guards = 0;
+            [JsonProperty("Indoor Defenders (0-6, Appear When The Base Is First Damaged)")] public int Defenders = 0;
+            [JsonProperty("Guard Mix (Rifle, Shotgun Or Heavy To Weight)")] public Dictionary<string, int> GuardMix = new Dictionary<string, int>();
             [JsonProperty("Storeys (1-3, Upper Storeys Are Sealed And Hold Turrets And Boxes)")] public int Storeys = 1;
             [JsonProperty("Core Boxes (1-4)")] public int CoreBoxes = 2;
             [JsonProperty("Outer Boxes (0-8)")] public int OuterBoxes = 1;
@@ -336,8 +346,29 @@ namespace Oxide.Plugins
                     Cupboard = Stock(8000, 10000, 6000, 150),
                     Reserve = DefaultReserve("Expert"), PrizeTable = "Prize Elite", PrizeChance = 75f, PrizeItems = 2, BoomTable = "Boom Elite", BoomChance = 25f, Refund = 200f }
             };
-            foreach (Tier tier in tiers) tier.Variants = DefaultVariants(tier.Name);
+            foreach (Tier tier in tiers)
+            {
+                tier.Variants = DefaultVariants(tier.Name);
+                DefaultGuards(tier);
+            }
             return tiers;
+        }
+
+        private static void DefaultGuards(Tier tier)
+        {
+            string name = (tier.Name ?? string.Empty).ToLowerInvariant();
+            if (name == "easy") SetGuards(tier, 2, 0, 1, 0, 0);
+            else if (name == "medium") SetGuards(tier, 3, 1, 2, 1, 0);
+            else if (name == "hard") SetGuards(tier, 4, 2, 2, 1, 1);
+            else if (name == "expert") SetGuards(tier, 5, 3, 1, 1, 2);
+            else SetGuards(tier, 0, 0, 1, 0, 0);
+        }
+
+        private static void SetGuards(Tier tier, int outdoor, int indoor, int rifle, int shotgun, int heavy)
+        {
+            tier.Guards = outdoor;
+            tier.Defenders = indoor;
+            tier.GuardMix = new Dictionary<string, int> { { "Rifle", rifle }, { "Shotgun", shotgun }, { "Heavy", heavy } };
         }
 
         protected override void LoadDefaultConfig()
@@ -398,6 +429,9 @@ namespace Oxide.Plugins
                 tier.Rolls = Mathf.Clamp(tier.Rolls, 1, 30);
                 tier.Storeys = Mathf.Clamp(tier.Storeys, 1, 3);
                 tier.PrizeItems = Mathf.Clamp(tier.PrizeItems, 1, 6);
+                tier.Guards = Mathf.Clamp(tier.Guards, 0, 8);
+                tier.Defenders = Mathf.Clamp(tier.Defenders, 0, 6);
+                if (tier.GuardMix == null) tier.GuardMix = new Dictionary<string, int>();
                 tier.Amount = Mathf.Clamp(tier.Amount, 0.1f, 20f);
                 if (tier.Cupboard == null) tier.Cupboard = Stock(1500, 1000, 200, 0);
                 if (tier.Mix == null) tier.Mix = Mix("Lvl1", 4f, 4f);
@@ -473,6 +507,9 @@ namespace Oxide.Plugins
                 }
                 _config.Legacy = null;
             }
+            // 1.7.0 adds scientists. An older file has none set, so each tier gets the numbers for its name.
+            if (_config.Version < new VersionNumber(1, 7, 0))
+                foreach (Tier tier in _config.Tiers) DefaultGuards(tier);
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
         }
@@ -650,7 +687,9 @@ namespace Oxide.Plugins
                 Shape = plan.Shape + " " + cells + "x" + cells + (plan.Storeys > 1 ? ", " + plan.Storeys + " storeys" : string.Empty) +
                         (plan.Terraces > 1 ? ", " + plan.Terraces + " terraces" : string.Empty),
                 Position = site.Position,
-                Rotation = site.Rotation
+                Rotation = site.Rotation,
+                // From the middle to a corner of the plan.
+                Span = (plan.Reach + 0.5f) * 3f * 1.42f
             };
             _bases.Add(raid);
             raid.Build = Rogue.Structures.Build(plan, new StructureBuildOptions
@@ -826,8 +865,13 @@ namespace Oxide.Plugins
         {
             Keep(raid, entity);
             if (piece.Kind == StructurePieceKind.Foundation && !raid.FloorY.ContainsKey(piece.Room)) raid.FloorY[piece.Room] = piece.Y;
+            if (piece.Kind == StructurePieceKind.Foundation)
+                raid.Floors.Add(new KeyValuePair<int, Vector3>(piece.Room, entity.transform.position));
+            if (piece.Kind == StructurePieceKind.Cupboard) raid.CoreRoom = piece.Room;
             if (piece.Kind == StructurePieceKind.Door)
             {
+                // A door is recorded against the room that leads through it, which makes these the rooms on the way in.
+                if (piece.Tier != StructureTier.Decoy) raid.DoorRooms.Add(piece.Room);
                 // A decoy door is not on the way in, so it is not part of what the raid costs.
                 Door door = entity as Door;
                 if (door != null && piece.Tier != StructureTier.Decoy) raid.Doors.Add(door);
@@ -862,6 +906,7 @@ namespace Oxide.Plugins
                 foreach (AutoTurret guard in raid.Guards) PowerTurret(guard, false);
                 raid.Dormant = true;
             }
+            PostGuards(raid);
             raid.ItemsStart = raid.ItemsLeft = CountItems(raid);
             float now = Time.realtimeSinceStartup;
             raid.Expires = now + _config.Schedule.Lifetime * 60f;
@@ -911,6 +956,7 @@ namespace Oxide.Plugins
         private void Despawn(Base raid, bool announce)
         {
             if (!_bases.Remove(raid)) return;
+            DismissGuards(raid);
             if (raid.Build != null) raid.Build.Cancel();
             // Newest first: deployables go before the blocks they stand on.
             for (int i = raid.Spawned.Count - 1; i >= 0; i--)
@@ -1186,6 +1232,8 @@ namespace Oxide.Plugins
             Base raid;
             if (_entities.Count == 0 || info == null || entity == null || entity.net == null || !_entities.TryGetValue(entity.net.ID.Value, out raid)) return null;
             if (info.damageTypes.Has(Rust.DamageType.Decay)) return true;
+            // The base's own scientists neither damage it nor set off its defences.
+            if (info.Initiator is Rust.Ai.Gen2.BaseNPC2) return true;
             if (raid.Dormant) Wake(raid);
             return null;
         }
@@ -1194,7 +1242,111 @@ namespace Oxide.Plugins
         {
             raid.Dormant = false;
             foreach (AutoTurret guard in raid.Guards) PowerTurret(guard, true);
+            if (raid.DefenderSquad != 0) Rogue.Npcs.Wake(raid.DefenderSquad);
         }
+
+        // The base's turrets leave its own scientists alone.
+        private object OnTurretTarget(AutoTurret turret, BaseCombatEntity target)
+        {
+            return target is Rust.Ai.Gen2.BaseNPC2 && Ours(turret) ? (object)false : null;
+        }
+
+        #region Scientists
+
+        private void PostGuards(Base raid)
+        {
+            if (!_config.General.Scientists || raid.Tier.Guards + raid.Tier.Defenders == 0) return;
+            // The game has to learn about the new walls and floors before anyone can stand on or around them.
+            Rogue.Npcs.RefreshNavigation(raid.Position, raid.Span + 20f);
+            // Set now, so a hit before the defenders are listed is not lost.
+            if (raid.Tier.Defenders > 0) raid.Dormant = true;
+            timer.Once(5f, () =>
+            {
+                if (_unloading || !_bases.Contains(raid)) return;
+                PostOutdoorGuards(raid);
+                PostDefenders(raid);
+            });
+        }
+
+        private void PostOutdoorGuards(Base raid)
+        {
+            if (raid.Tier.Guards == 0) return;
+            IReadOnlyList<Vector3> places = Rogue.Npcs.FindPlaces(raid.Position, raid.Tier.Guards, raid.Span + 3f, raid.Span + 14f);
+            if (places.Count == 0)
+            {
+                LogWarning("Guards", "No ground the scientists can walk on was found around base #" + raid.Id + ".");
+                return;
+            }
+            raid.Squads.Add(Rogue.Npcs.CreateSquad(Squad(raid, "outdoor guard(s)", places, 30f, false)));
+        }
+
+        private void PostDefenders(Base raid)
+        {
+            if (raid.Tier.Defenders == 0) return;
+            // Rooms on the way in come first, one defender to a room before any room takes a second. The core is left to the loot.
+            List<Vector3> places = raid.Floors
+                .Where(floor => floor.Key != raid.CoreRoom && raid.DoorRooms.Contains(floor.Key))
+                .GroupBy(floor => floor.Key)
+                .SelectMany(room => room.OrderBy(floor => UnityEngine.Random.value).Select((floor, place) => new { floor.Value, place }))
+                .OrderBy(entry => entry.place)
+                .Take(raid.Tier.Defenders)
+                .Select(entry => entry.Value + Vector3.up * 0.1f)
+                .ToList();
+            if (places.Count == 0) return;
+            // Already woken if the base was hit while the navigation was being rebuilt.
+            raid.DefenderSquad = Rogue.Npcs.CreateSquad(Squad(raid, "indoor defender(s)", places, 20f, raid.Dormant));
+            raid.Squads.Add(raid.DefenderSquad);
+        }
+
+        private NpcSquadPlan Squad(Base raid, string role, IReadOnlyList<Vector3> places, float leash, bool dormant)
+        {
+            var presets = new List<NpcPreset>();
+            foreach (KeyValuePair<string, int> entry in raid.Tier.GuardMix)
+            {
+                NpcKind kind;
+                if (entry.Value > 0 && Enum.TryParse(entry.Key, true, out kind)) presets.Add(new NpcPreset { Kind = kind, Weight = entry.Value });
+            }
+            return new NpcSquadPlan
+            {
+                Owner = Name,
+                Centre = Rogue.Npcs.Point(raid.Position),
+                Homes = places.Select(place => Rogue.Npcs.Point(place)).ToArray(),
+                Presets = presets,
+                Leash = leash,
+                Dormant = dormant,
+                Spawned = ReportAppearances(raid, role, places.Count)
+            };
+        }
+
+        // They appear a couple a second, so one line is written for the group once they have had time to.
+        private Action<ulong, NpcPoint> ReportAppearances(Base raid, string role, int wanted)
+        {
+            var seen = new List<string>();
+            return (id, at) =>
+            {
+                seen.Add("(" + at.X.ToString("0") + ", " + at.Y.ToString("0.0") + ", " + at.Z.ToString("0") + ")");
+                if (seen.Count != 1) return;
+                timer.Once(8f, () =>
+                {
+                    LogInformation("Guards", "Base #" + raid.Id + " " + raid.Tier.Name + ": " + seen.Count + " of " + wanted + " " + role +
+                        " appeared at " + string.Join(" ", seen) + ".");
+                    // Cleared so a squad that comes back after everyone left is reported again.
+                    seen.Clear();
+                });
+            };
+        }
+
+        private void DismissGuards(Base raid)
+        {
+            if (raid.Squads.Count == 0) return;
+            foreach (int squad in raid.Squads) Rogue.Npcs.Remove(squad);
+            raid.Squads.Clear();
+            Vector3 position = raid.Position;
+            float span = raid.Span + 20f;
+            if (!_unloading) timer.Once(5f, () => Rogue.Npcs.RefreshNavigation(position, span));
+        }
+
+        #endregion
 
         private static void PowerTurret(AutoTurret turret, bool on)
         {
