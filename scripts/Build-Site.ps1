@@ -332,7 +332,7 @@ $designs = Get-Content $designsPath -Raw | ConvertFrom-Json
 
 $tierRows = foreach ($tier in $designs.tiers) {
     $guaranteed = $tier.guaranteed -join ', '
-    "<tr><th scope=`"row`">$(ConvertTo-HtmlText $tier.name)</th><td>$($tier.weight)</td><td>$($tier.size)x$($tier.size)</td><td>$(ConvertTo-HtmlText $tier.walls)</td><td>$(ConvertTo-HtmlText $tier.doors)</td><td>$($tier.turrets)</td><td>$($tier.traps)</td><td>$($tier.decoys)</td><td>$(ConvertTo-HtmlText $tier.boxes)</td><td>$($tier.refund)%</td><td>$(ConvertTo-HtmlText $guaranteed)</td></tr>"
+    "<tr><th scope=`"row`">$(ConvertTo-HtmlText $tier.name)</th><td>$($tier.weight)</td><td>$($tier.size)x$($tier.size)</td><td>$(ConvertTo-HtmlText $tier.walls)</td><td>$(ConvertTo-HtmlText $tier.doors)</td><td>$($tier.turrets)</td><td>$($tier.traps)</td><td>$($tier.guards)</td><td>$($tier.defenders)</td><td>$(ConvertTo-HtmlText ($tier.guardMix -join ', '))</td><td>$($tier.decoys)</td><td>$(ConvertTo-HtmlText $tier.boxes)</td><td>$($tier.refund)%</td><td>$(ConvertTo-HtmlText $guaranteed)</td></tr>"
 }
 
 function Format-Change($value, [string]$label) { if ($value -ge 0) { if ($value -eq 1) { "1 $($label -replace 's$')" } else { "$value $label" } } }
@@ -365,13 +365,14 @@ $designBody = @"
   <li><strong>The core</strong> holds the tool cupboard and the best loot. Other rooms off the route are sealed.</li>
   <li><strong>Decoy doors</strong> lead into side rooms with a shotgun trap and a box.</li>
   <li><strong>Turrets.</strong> Half stand indoors facing a doorway and stay off until the base is first hit. The rest are roof sentries, spread apart, one watching the entrance.</li>
+  <li><strong>Scientists.</strong> The game's own scientists guard the outside, and on tougher tiers more appear inside when the base is first damaged. They are only there while players are near, and ones you kill stay dead.</li>
   <li><strong>Slopes and storeys.</strong> Bases can step down sloping ground, and some variants add sealed upper storeys.</li>
   <li><strong>Loot.</strong> The explosives needed to get in are partly or fully put back in the core, and a counter above the hotbar shows how many items are left.</li>
 </ul>
 
 <h2>Tiers</h2>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">Tier</th><th scope="col">Spawn weight</th><th scope="col">Usual size</th><th scope="col">Walls, outer / core</th><th scope="col">Doors, entrance / middle / core</th><th scope="col">Turrets</th><th scope="col">Traps</th><th scope="col">Decoys</th><th scope="col">Boxes</th><th scope="col">Explosives put back</th><th scope="col">Always in the core</th></tr></thead>
+<thead><tr><th scope="col">Tier</th><th scope="col">Spawn weight</th><th scope="col">Usual size</th><th scope="col">Walls, outer / core</th><th scope="col">Doors, entrance / middle / core</th><th scope="col">Turrets</th><th scope="col">Traps</th><th scope="col">Guards outside</th><th scope="col">Defenders inside</th><th scope="col">Chance per guard</th><th scope="col">Decoys</th><th scope="col">Boxes</th><th scope="col">Explosives put back</th><th scope="col">Always in the core</th></tr></thead>
 <tbody>$($tierRows -join '')</tbody>
 </table></div>
 

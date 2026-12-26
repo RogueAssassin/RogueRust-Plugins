@@ -991,6 +991,11 @@
       "turrets": 0,
       "weapon": "pistol.semiauto",
       "traps": 1,
+      "guards": 2,
+      "defenders": 0,
+      "guardMix": [
+        "100% rifle"
+      ],
       "decoys": 0,
       "boxes": "2 core, 1 outer",
       "refund": 100.0,
@@ -1078,6 +1083,12 @@
       "turrets": 1,
       "weapon": "pistol.semiauto",
       "traps": 2,
+      "guards": 3,
+      "defenders": 1,
+      "guardMix": [
+        "67% rifle",
+        "33% shotgun"
+      ],
       "decoys": 1,
       "boxes": "3 core, 2 outer",
       "refund": 125.0,
@@ -1170,6 +1181,13 @@
       "turrets": 2,
       "weapon": "smg.2",
       "traps": 3,
+      "guards": 4,
+      "defenders": 2,
+      "guardMix": [
+        "50% rifle",
+        "25% shotgun",
+        "25% heavy"
+      ],
       "decoys": 1,
       "boxes": "3 core, 3 outer",
       "refund": 150.0,
@@ -1252,6 +1270,13 @@
       "turrets": 4,
       "weapon": "rifle.semiauto",
       "traps": 4,
+      "guards": 5,
+      "defenders": 3,
+      "guardMix": [
+        "25% rifle",
+        "25% shotgun",
+        "50% heavy"
+      ],
       "decoys": 2,
       "boxes": "4 core, 4 outer",
       "refund": 200.0,
