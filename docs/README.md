@@ -17,6 +17,7 @@ The collection has a source-verification and documentation release gate. See [RE
 ## Plugin pages
 
 - [RogueRustAdminMenu](RogueRustAdminMenu.md)
+- [RogueRustBackpackAmmo](RogueRustBackpackAmmo.md)
 - [RogueRustBlueprintManager](RogueRustBlueprintManager.md)
 - [RogueRustBuildingManager](RogueRustBuildingManager.md)
 - [RogueRustCraftingController](RogueRustCraftingController.md)

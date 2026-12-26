@@ -45,6 +45,7 @@ Before tagging a public collection release:
 Full source-level documentation pass completed for all current plugin pages:
 
 - [RogueRustAdminMenu](RogueRustAdminMenu.md)
+- [RogueRustBackpackAmmo](RogueRustBackpackAmmo.md)
 - [RogueRustBlueprintManager](RogueRustBlueprintManager.md)
 - [RogueRustCraftingController](RogueRustCraftingController.md)
 - [RogueRustCustomPlayerMessages](RogueRustCustomPlayerMessages.md)
