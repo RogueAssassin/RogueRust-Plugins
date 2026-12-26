@@ -86,8 +86,9 @@ if (-not $plugins) { throw 'No plugins found.' }
 
 # ---- Page shell ----------------------------------------------------------------------------
 
-function New-Page([string]$Title, [string]$Description, [string]$Body, [switch]$Landing, [string]$Script = '') {
-    $homeLink = if ($Landing) { '' } else { '<a class="nav-link" href="index.html">All plugins</a>' }
+function New-Page([string]$Title, [string]$Description, [string]$Body, [string]$Current = '', [string]$Script = '') {
+    $mark = @{ plugins = ''; designs = '' }
+    if ($Current) { $mark[$Current] = ' aria-current="page"' }
     @"
 <!doctype html>
 <html lang="en">
@@ -97,25 +98,28 @@ function New-Page([string]$Title, [string]$Description, [string]$Body, [switch]$
 <meta name="color-scheme" content="dark">
 <title>$(ConvertTo-HtmlText $Title)</title>
 <meta name="description" content="$(ConvertTo-HtmlText $Description)">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/figtree.woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header">
-  <a class="brand" href="index.html"><span class="badge">RR</span><span class="brand-text"><strong>RogueRust</strong> Plugins</span></a>
-  <nav aria-label="Site">
-    $homeLink
-    <a class="nav-link" href="designs.html">Designs</a>
-    <a class="nav-link" href="$extensionUrl">Get the DLL</a>
-    <a class="nav-link" href="$repositoryUrl">GitHub</a>
+<header class="top">
+  <a class="brand" href="index.html"><img class="logo" src="assets/logo.svg" alt="" width="30" height="30"><b>Rogue Rust</b></a>
+  <nav class="nav" aria-label="Main">
+    <a href="index.html"$($mark.plugins)>Plugins</a>
+    <a href="designs.html"$($mark.designs)>Designs</a>
+    <a href="$extensionUrl">Get the DLL</a>
+    <a href="$repositoryUrl">GitHub</a>
+    <a href="https://api.roguegaming.com.au/">Rust reference</a>
   </nav>
 </header>
 <main id="content">
 $Body
 </main>
-<footer class="site-footer">
+<footer>
   <span>RogueRust plugins for Rust servers &middot; Oxide and Carbon &middot; created by RogueAssassin</span>
-  <a href="$repositoryUrl/issues">Report a problem</a>
+  <span class="end"><a href="$repositoryUrl/issues">Report a problem</a></span>
 </footer>
 $Script
 </body>
@@ -128,6 +132,8 @@ $Script
 if (Test-Path $OutputDirectory) { Remove-Item $OutputDirectory -Recurse -Force }
 New-Item -ItemType Directory -Path $OutputDirectory, (Join-Path $OutputDirectory 'plugins') | Out-Null
 Copy-Item (Join-Path $root 'site/style.css') (Join-Path $OutputDirectory 'style.css')
+# The mark and fonts are the ones the Rogue Rust reference uses, so the two sites look like one.
+Copy-Item (Join-Path $root 'site/assets') (Join-Path $OutputDirectory 'assets') -Recurse
 foreach ($plugin in $plugins) { Copy-Item $plugin.File.FullName (Join-Path $OutputDirectory "plugins/$($plugin.File.Name)") }
 Set-Content -Path (Join-Path $OutputDirectory 'CNAME') -Value $Domain -NoNewline
 # Stops GitHub Pages running Jekyll over the generated files.
@@ -143,7 +149,7 @@ $sections = foreach ($category in $categoryNames) {
     if ($members.Count -eq 0) { continue }
     $slug = ConvertTo-Slug $category
     $blurb = if ($categories.Contains($category)) { $categories[$category].Blurb } else { 'Everything else.' }
-    $jump.Add("<a href=`"#$slug`" data-category=`"$slug`">$(ConvertTo-HtmlText $category)<span>$($members.Count)</span></a>")
+    $jump.Add("<a href=`"#$slug`" data-category=`"$slug`"><b>$($members.Count)</b>$(ConvertTo-HtmlText $category)</a>")
 
     $cards = foreach ($plugin in $members) {
         $preview = if ($plugin.Preview) { '<span class="tag">Preview</span>' } else { '' }
@@ -172,43 +178,31 @@ $($cards -join "`n")
 
 $recommendedText = if ($recommended) { "RogueRust $recommended or newer" } else { 'The latest RogueRust DLL' }
 $homeBody = @"
-<section class="hero">
+<section class="home">
+  <img class="logo" src="assets/logo.svg" alt="" width="68" height="68">
   <h1>Plugins for Rust servers</h1>
   <p>$($plugins.Count) plugins for Oxide and Carbon. Each is one <code>.cs</code> file with its own documentation page, and all of them run on the RogueRust extension DLL.</p>
-  <div class="hero-actions">
-    <a class="button primary" href="$extensionUrl">Get the DLL</a>
-    <a class="button" href="#plugins">Browse the plugins</a>
-  </div>
-</section>
-
-<section class="install" aria-labelledby="install-title">
-  <h2 id="install-title">Install in two steps</h2>
-  <p>Use $recommendedText for the current plugins, and restart the server after installing or updating the DLL.</p>
-  <div class="install-grid">
-    <dl>
-      <dt>Oxide</dt>
-      <dd><span>DLL</span><code>RustDedicated_Data/Managed</code></dd>
-      <dd><span>Plugins</span><code>oxide/plugins</code></dd>
-    </dl>
-    <dl>
-      <dt>Carbon</dt>
-      <dd><span>DLL</span><code>carbon/extensions</code></dd>
-      <dd><span>Plugins</span><code>carbon/plugins</code></dd>
-    </dl>
-  </div>
-</section>
-
-<section id="plugins" class="catalogue">
-  <div class="toolbar">
-    <input id="filter" class="filter" type="search" placeholder="Filter by name or what it does, for example: heli, skins, lock" aria-label="Filter plugins">
-    <p id="count" class="count" aria-live="polite">$($plugins.Count) plugins</p>
-  </div>
-  <nav class="jump" aria-label="Categories">
+  <label class="search">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+    <input id="filter" type="search" placeholder="Search plugins: heli, skins, lock" aria-label="Search plugins">
+    <kbd>/</kbd>
+  </label>
+  <p id="count" class="count" aria-live="polite"></p>
+  <nav class="stats" aria-label="Categories">
 $($jump -join "`n")
   </nav>
-  <p id="empty" class="note" hidden>No plugin matches that filter.</p>
-$($sections -join "`n")
 </section>
+
+<section class="tiles" aria-label="Install">
+  <a class="tile" href="$extensionUrl"><small>Start here</small><b>Get the DLL</b><span>Use $recommendedText, and restart the server after installing or updating it.</span></a>
+  <div class="tile"><small>Install on</small><b>Oxide</b><dl><dt>DLL</dt><dd><code>RustDedicated_Data/Managed</code></dd><dt>Plugins</dt><dd><code>oxide/plugins</code></dd></dl></div>
+  <div class="tile"><small>Install on</small><b>Carbon</b><dl><dt>DLL</dt><dd><code>carbon/extensions</code></dd><dt>Plugins</dt><dd><code>carbon/plugins</code></dd></dl></div>
+</section>
+
+<div id="plugins">
+  <p id="empty" class="empty" hidden>No plugin matches that search.</p>
+$($sections -join "`n")
+</div>
 "@
 
 $homeScript = @'
@@ -226,11 +220,11 @@ $homeScript = @'
         if (match) visible++;
       });
       category.hidden = visible === 0;
-      document.querySelector('.jump [data-category="' + category.id + '"]').hidden = visible === 0;
+      document.querySelector('.stats [data-category="' + category.id + '"]').hidden = visible === 0;
       shown += visible;
     });
     document.getElementById('empty').hidden = shown !== 0;
-    document.getElementById('count').textContent = words.length ? shown + ' of ' + total + ' plugins' : total + ' plugins';
+    document.getElementById('count').textContent = words.length ? shown + ' of ' + total + ' plugins' : '';
   }
   filter.addEventListener('input', apply);
   // "/" jumps to the filter, as on GitHub.
@@ -243,7 +237,7 @@ $homeScript = @'
 </script>
 '@
 
-New-Page -Landing -Title 'RogueRust Plugins for Rust servers' `
+New-Page -Current plugins -Title 'RogueRust Plugins for Rust servers' `
     -Description 'Maintained Rust server plugins built on the RogueRust extension, with documentation and downloads.' `
     -Body $homeBody -Script $homeScript | Set-Content -Path (Join-Path $OutputDirectory 'index.html') -Encoding utf8
 
@@ -390,7 +384,7 @@ $($layoutCards -join "`n")
 </div>
 </div>
 "@
-New-Page -Title 'Raid base designs - RogueRust Plugins' -Description 'The floor plans, tiers and variants RogueRustRaidBases builds.' -Body $designBody |
+New-Page -Current designs -Title 'Raid base designs - RogueRust Plugins' -Description 'The floor plans, tiers and variants RogueRustRaidBases builds.' -Body $designBody |
     Set-Content -Path (Join-Path $OutputDirectory 'designs.html') -Encoding utf8
 
 New-Page -Title 'Page not found - RogueRust Plugins' -Description 'Page not found.' `
