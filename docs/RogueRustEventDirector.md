@@ -1,6 +1,6 @@
 # RogueRust Event Director
 
-**Version:** `1.5.3`  
+**Version:** `1.5.4`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -26,6 +26,7 @@ Performance-focused world-event scheduling and CH47 crate direction powered by R
 
 ## Recent Changes
 
+- **1.5.4:** The Bradley wait now starts when the Launch Site Bradley is destroyed. Before, a new one could arrive within a couple of minutes of a kill, leaving no time to loot.
 - **1.5.2:** The Cargo Ship is pulled in from where the game places it, so its crew and crates are inside the world when it spawns. The change in 1.5.1 had no effect, because the game moved the ship again afterwards.
 - **1.5.1:** The Cargo Ship starts closer in, at 65% of the world size from the middle. It started at the full world size, beyond the edge of the world, so the game destroyed some of its scientists and crates as it arrived.
 - **1.5.0:** The game's own monument Chinooks can run alongside this plugin's. Set the Chinook `Disable Vanilla Spawns` to `false` and they spawn and drop their crates at monuments as in vanilla. Only the Chinooks this plugin spawns get directed drops over the map. A new Drop Director option puts the game's Chinooks under the director too.

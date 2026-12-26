@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.5.3")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.5.4")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.5.3";
+    private const string PluginVersion = "1.5.4";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 3);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 4);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -783,6 +783,20 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     // Cargo ships, patrol helicopters, CH47s and hackable crates create their own map marker when
     // they spawn. The Bradley and airdrops have none in the game, so they get a labelled marker here.
+    // The schedule keeps coming due while the Bradley is alive and retries every couple of minutes, so without this
+    // a new one arrived almost as soon as the old one was killed. The wait is counted from its death instead.
+    private void OnEntityDeath(BradleyAPC bradley)
+    {
+        BradleySpawner? spawner = BradleySpawner.singleton;
+        if (bradley == null || spawner == null || spawner.spawned != bradley || !_config.Bradley.Enabled)
+            return;
+
+        DateTime now = DateTime.UtcNow;
+        _state.BradleyUtc = NextRun(_config.Bradley, now);
+        SaveStateDebounced();
+        LogInformation("Events", $"Launch Site Bradley destroyed; the next one is scheduled in {(_state.BradleyUtc - now).TotalMinutes:0} minutes.");
+    }
+
     private void OnEntitySpawned(BradleyAPC bradley)
     {
         if (bradley != null)
