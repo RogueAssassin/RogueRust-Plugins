@@ -23,12 +23,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.17")]
+[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.18")]
 [Description("RogueRust Extension DLL advanced administration workspace with F1-style RogueUI, non-blocking workflows, DLL-backed diagnostics, bulk administration, advanced plugin/ConVar management, teleport return, inventory inspection, spectate, moderation notes, audit history and vanish.")]
 public sealed class RogueRustAdminMenu : RogueRustPlugin
 {
-    private const string PluginVersion = "2.5.17";
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 17);
+    private const string PluginVersion = "2.5.18";
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 18);
     private const string Root = "RogueRustAdminMenu.Main";
     private const string Popup = "RogueRustAdminMenu.Popup";
     private const string Overlay = "RogueRustAdminMenu.Overlay";
@@ -1132,6 +1132,16 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
             Selection = SelectionPurpose.None;
         }
 
+        // A tab opened from the sidebar or dashboard starts with no player picked. The Give tab picks the admin for
+        // itself, which would otherwise leave the Players tab open on the admin instead of the player list.
+        public void OpenTab(MenuType menu)
+        {
+            Menu = menu;
+            SubMenu = 0;
+            SelectedPlayerId = SelectedPlayerName = string.Empty;
+            ResetListState();
+        }
+
         public void ClearCommand()
         {
             Target1Id = Target1Name = Target2Id = Target2Name = string.Empty;
@@ -1507,7 +1517,7 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
             MenuType menu = available[i];
             float yMax = top - i * row;
             float yMin = yMax - height;
-            string cb = UiActionCallback(s.Player, $"nav.{menu}", () => { s.Menu = menu; s.SubMenu = 0; s.ResetListState(); Draw(s); });
+            string cb = UiActionCallback(s.Player, $"nav.{menu}", () => { s.OpenTab(menu); Draw(s); });
             if (s.Menu == menu) ui.Panel("rram.nav.rail." + menu, "rram.nav", Rect(0.015f, yMin, 0.030f, yMax), "0.95 0.42 0.12 1");
             ui.Button("rram.nav." + menu, "rram.nav", Rect(0.04f, yMin, 0.94f, yMax), ShortMenuName(menu), cb, s.Menu == menu ? "0.035 0.095 0.115 0.96" : "0.012 0.030 0.040 0.42", 9);
         }
@@ -1707,7 +1717,7 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
     private void DrawDashboardShortcut(RogueUiDocument ui, Session s, int index, string label, MenuType menu, float left)
     {
         if (!CanAccess(s.Player, menu)) return;
-        string cb = UiActionCallback(s.Player, "dashboard." + label.ToLowerInvariant(), () => { s.Menu = menu; s.SubMenu = 0; s.ResetListState(); Draw(s); });
+        string cb = UiActionCallback(s.Player, "dashboard." + label.ToLowerInvariant(), () => { s.OpenTab(menu); Draw(s); });
         ui.Button("rram.dashboard.shortcut." + index, "rram.body", Rect(left, 0.24f, left + 0.18f, 0.31f), label, cb, _config.UI.Theme.AccentMuted, 11);
     }
 
