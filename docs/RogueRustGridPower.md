@@ -2,7 +2,7 @@
 
 > RogueRust-native GridPower controller for automatic world streetlights, deterministic density, diagnostics and player-facing grid events.
 
-**Version:** `2.1.1`  
+**Version:** `2.1.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.86 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **2.1.2:** Removed a timer that checked an empty work queue about three times a second.
 - **2.1.0:** Street lights follow the map version and are checked against real power poles. The saved light positions used to be reused whenever the seed and size matched, so a server keeping one seed across Rust updates put lights where poles had been the month before (100 of 102 on a test server). Lamps with no pole within 6 m are now dropped, a saved list that mostly fails is rebuilt from the world, and `rrgrid.audit` lists and marks any that remain. Needs RogueRust 4.4.86. Old reference files are deleted automatically.
 - **2.0.10:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerustgridpower.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
 - **2.0.9:** The ladder input hook now runs only while someone is holding a wooden ladder, instead of on every input tick for every player whenever ladders are enabled. With RogueRust 4.4.74 or later, the streetlight cache is tied to the map seed (or the custom map), so a wipe to a new seed at the same map size rebuilds it instead of reusing the old map's light positions.
@@ -154,7 +155,7 @@ This feature can be disabled independently without affecting street lights or th
 
 ## Runtime and performance notes
 
-The plugin uses RogueRust's shared GridPower service. Heavy administrative work is queued cooperatively rather than producing large entity/network bursts in a command frame. Streetlight checks and cache refreshes run on configurable conservative intervals, and diagnostics are opt-in.
+The plugin uses RogueRust's shared GridPower service. Heavy work is spread across frames rather than producing large entity and network bursts in one. Streetlight checks and cache refreshes run on configurable conservative intervals, and diagnostics are opt-in.
 
 ## Installation and updating
 

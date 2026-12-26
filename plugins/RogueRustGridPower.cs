@@ -10,13 +10,13 @@ using System.IO;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustGridPower", "RogueAssassin", "2.1.1")]
+    [Info("RogueRustGridPower", "RogueAssassin", "2.1.2")]
     [Description("RogueRust GridPower: automatic world streetlights plus output control for Rust's native power-grid access points.")]
     public sealed class RogueRustGridPower : RogueRustPlugin
     {
         #region Constants
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 1);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 2);
         private static readonly VersionNumber MinimumBackend = new VersionNumber(4, 4, 56);
 
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
@@ -405,7 +405,6 @@ namespace Oxide.Plugins
         private Timer _streetlightTimer;
         private Timer _refreshTimer;
         private Timer _gameTipTimer;
-        private Timer _commandQueueTimer;
         private bool? _lastDesiredState;
         private bool _serverReady;
         private bool _gameTipVisible;
@@ -458,14 +457,6 @@ namespace Oxide.Plugins
                 LogWarning("GridPower", "RogueRust " + RogueRustExtension.CurrentVersion + " is older than the required " + MinimumBackend + "; native grid features may be unavailable.");
 
             ApplyBackendConfiguration();
-
-            // Pump RogueRust's shared cooperative command queue at a conservative rate.
-            _commandQueueTimer?.Destroy();
-            _commandQueueTimer = timer.Every(0.35f, () =>
-            {
-                if (_serverReady)
-                    RogueCommandQueueService.Pump(1);
-            });
 
             if (_config.Ladders.Enabled)
             {
@@ -1350,8 +1341,6 @@ namespace Oxide.Plugins
                 (_lastDesiredState.HasValue ? (_lastDesiredState.Value ? "ON" : "OFF") : "Unknown") + ".");
 
             _serverReady = false;
-            _commandQueueTimer?.Destroy();
-            _commandQueueTimer = null;
             DestroyTimers();
             HideOwnedGameTip();
 
