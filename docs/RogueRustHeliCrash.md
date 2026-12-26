@@ -2,7 +2,7 @@
 
 > A malfunctioning patrol helicopter flies in and crashes. The crash site is marked on the map, guarded, and reported until it is looted or expires.
 
-**Version:** `1.0.9`  
+**Version:** `1.1.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -10,6 +10,8 @@
 [Plugin source](../plugins/RogueRustHeliCrash.cs) · [Back to plugin catalogue](../README.md)
 
 ## Recent Changes
+
+- **1.1.0:** Each guard is picked at random from a weighted list, by default the game's newer scientists: rifle, shotgun and heavy. A guard prefab you had set yourself is kept as the only entry.
 
 - **1.0.9:** Crash crates no longer leave stale entries behind. The crates the crashed helicopter drops are kept out of the save, but the plugin did that by clearing a field after the crates had spawned, so when the crates were removed the game logged `Entity is NULL but is still in saveList ... heli_crate` once per crate on every save until the next restart. The game's own `EnableSaving(false)` is used now, which takes the crate out of the save list properly. Nothing else changes; the event still does not survive a restart.
 - **1.0.8:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerusthelicrash.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
@@ -31,7 +33,7 @@
 - **Map** — a native explosion or crate icon, a labelled marker and a coloured circle.
 - **On-screen alert** — a banner with the crash icon, the grid, and the distance and direction to the wreck. The icon ships inside the RogueRust DLL.
 - **Reporting** — chat, game tips, console log, an optional Discord webhook, and `/helicrash` for players.
-- **Guards** — vanilla scientists around the wreck. No other plugin is needed.
+- **Guards** — a random mix of vanilla scientists around the wreck. No other plugin is needed.
 - **Loot options** — number of crates, time until they unlock, and an optional hackable locked crate.
 - Hooks are subscribed only while an event is running.
 
@@ -101,7 +103,7 @@ Configuration file: `config/RogueRustHeliCrash.json`
 | --- | --- |
 | Enabled | `true` |
 | Number Of Guards | `4` |
-| Guard Prefab | `assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roamtethered.prefab` |
+| Guard Prefabs (Prefab -> Chance Weight) | `gen2/scientist2` 50, `gen2/scientist2.shotgun` 25, `gen2/scientist2.heavy` 25 (full paths in the file) |
 | Guard Health (0 = Prefab Default) | `0` |
 | Spawn Within This Distance Of The Wreck (Metres) | `18` |
 | Remove Surviving Guards When The Site Ends | `true` |

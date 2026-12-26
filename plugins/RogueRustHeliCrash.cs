@@ -10,14 +10,14 @@ using UnityEngine;
 using UnityEngine.AI;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustHeliCrash", "RogueAssassin", "1.0.9")]
+    [Info("RogueRustHeliCrash", "RogueAssassin", "1.1.0")]
     [Description("A malfunctioning patrol helicopter flies in and crashes. The crash site is marked on the map, guarded, and reported until it is looted or expires.")]
     public sealed class RogueRustHeliCrash : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerusthelicrash.admin";
-        private const string PluginVersion = "1.0.9";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 9);
+        private const string PluginVersion = "1.1.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 0);
 
         private const string HelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string HackableCratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab";
@@ -123,7 +123,15 @@ namespace Oxide.Plugins
         {
             [JsonProperty("Enabled")] public bool Enabled = true;
             [JsonProperty("Number Of Guards")] public int Count = 4;
-            [JsonProperty("Guard Prefab")] public string Prefab = "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_roamtethered.prefab";
+            // Each guard picks one of these, by weight.
+            [JsonProperty("Guard Prefabs (Prefab -> Chance Weight)")] public Dictionary<string, int> Prefabs = new Dictionary<string, int>
+            {
+                { "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.prefab", 50 },
+                { "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.shotgun.prefab", 25 },
+                { "assets/rust.ai/agents/npcplayer/humannpc/scientist/gen2/scientist2.heavy.prefab", 25 }
+            };
+            // The single prefab of 1.0.x, read once so that a choice of your own is carried over.
+            [JsonProperty("Guard Prefab", NullValueHandling = NullValueHandling.Ignore)] public string LegacyPrefab;
             [JsonProperty("Guard Health (0 = Prefab Default)")] public float Health = 0f;
             [JsonProperty("Spawn Within This Distance Of The Wreck (Metres)")] public float Radius = 18f;
             [JsonProperty("Remove Surviving Guards When The Site Ends")] public bool RemoveOnEnd = true;
@@ -217,6 +225,13 @@ namespace Oxide.Plugins
 
             _config.Loot.Crates = Mathf.Clamp(_config.Loot.Crates, 0, 12);
             _config.Loot.UnlockSeconds = Mathf.Clamp(_config.Loot.UnlockSeconds, 0f, 1800f);
+            GuardSettings guards = _config.Guards;
+            if (_config.Version < new VersionNumber(1, 1, 0) && !string.IsNullOrWhiteSpace(guards.LegacyPrefab) &&
+                !guards.LegacyPrefab.Equals(FallbackGuardPrefabs[0], StringComparison.OrdinalIgnoreCase))
+                guards.Prefabs = new Dictionary<string, int> { { guards.LegacyPrefab, 100 } };
+            guards.LegacyPrefab = null;
+            if (guards.Prefabs == null) guards.Prefabs = new GuardSettings().Prefabs;
+
             _config.Guards.Count = Mathf.Clamp(_config.Guards.Count, 0, 20);
             _config.Guards.Radius = Mathf.Clamp(_config.Guards.Radius, 6f, 60f);
             _config.Guards.Health = Mathf.Clamp(_config.Guards.Health, 0f, 5000f);
@@ -831,27 +846,43 @@ namespace Oxide.Plugins
             "assets/rust.ai/agents/npcplayer/humannpc/scientist/scientistnpc_heavy.prefab"
         };
 
-        private string _guardPrefab;
+        private readonly HashSet<string> _missingPrefabs = new HashSet<string>(StringComparer.Ordinal);
 
+        // A weighted pick from the configured prefabs. One the game no longer has is set aside and another picked;
+        // if none of them can be created, the built-in ones are tried so the site is still guarded.
         private BaseEntity CreateGuard(Vector3 position)
         {
-            // Once a prefab has worked, keep using it for the rest of the session.
-            if (_guardPrefab != null) return GameManager.server.CreateEntity(_guardPrefab, position);
-
-            BaseEntity guard = string.IsNullOrWhiteSpace(_config.Guards.Prefab) ? null : GameManager.server.CreateEntity(_config.Guards.Prefab, position);
-            if (guard != null)
+            while (true)
             {
-                _guardPrefab = _config.Guards.Prefab;
-                return guard;
+                string prefab = PickGuardPrefab();
+                if (prefab == null) break;
+                BaseEntity guard = GameManager.server.CreateEntity(prefab, position);
+                if (guard != null) return guard;
+                _missingPrefabs.Add(prefab);
+                LogWarning("Guards", "Guard prefab not found, so it is not used: " + prefab);
             }
 
             foreach (string prefab in FallbackGuardPrefabs)
             {
-                guard = GameManager.server.CreateEntity(prefab, position);
-                if (guard == null) continue;
-                _guardPrefab = prefab;
-                LogWarning("Guards", "The configured guard prefab was not found; using " + prefab + " instead.");
-                return guard;
+                BaseEntity guard = GameManager.server.CreateEntity(prefab, position);
+                if (guard != null) return guard;
+            }
+            return null;
+        }
+
+        private string PickGuardPrefab()
+        {
+            int total = 0;
+            foreach (KeyValuePair<string, int> entry in _config.Guards.Prefabs)
+                if (entry.Value > 0 && !_missingPrefabs.Contains(entry.Key)) total += entry.Value;
+            if (total <= 0) return null;
+
+            int roll = UnityEngine.Random.Range(0, total);
+            foreach (KeyValuePair<string, int> entry in _config.Guards.Prefabs)
+            {
+                if (entry.Value <= 0 || _missingPrefabs.Contains(entry.Key)) continue;
+                roll -= entry.Value;
+                if (roll < 0) return entry.Key;
             }
             return null;
         }
@@ -860,6 +891,7 @@ namespace Oxide.Plugins
         {
             GuardSettings settings = _config.Guards;
             int placed = 0;
+            var kinds = new List<string>();
             for (int attempt = 0; attempt < settings.Count * 12 && placed < settings.Count; attempt++)
             {
                 Vector2 ring = UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(5f, settings.Radius);
@@ -872,7 +904,7 @@ namespace Oxide.Plugins
                 BaseEntity guard = CreateGuard(standing);
                 if (guard == null)
                 {
-                    LogWarning("Guards", "No guard prefab could be created. Tried the configured one (" + settings.Prefab + ") and the built-in alternatives.");
+                    LogWarning("Guards", "No guard prefab could be created. Tried the configured ones and the built-in alternatives.");
                     return;
                 }
 
@@ -881,9 +913,12 @@ namespace Oxide.Plugins
                 BaseCombatEntity combat = guard as BaseCombatEntity;
                 if (combat != null && settings.Health > 0f) combat.InitializeHealth(settings.Health, settings.Health);
                 _guards.Add(guard);
+                kinds.Add(guard.ShortPrefabName);
                 placed++;
             }
 
+            if (placed > 0)
+                LogInformation("Guards", "Guards at " + _siteGrid + ": " + string.Join(", ", kinds.ToArray()) + ".");
             if (placed < settings.Count)
                 LogInformation("Guards", "Placed " + placed + " of " + settings.Count + " guards at " + _siteGrid + "; no spot the AI can walk on was found for the rest.");
         }

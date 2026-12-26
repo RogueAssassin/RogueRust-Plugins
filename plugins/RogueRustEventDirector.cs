@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.5.1")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.5.2")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.5.1";
+    private const string PluginVersion = "1.5.2";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 1);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 2);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -489,40 +489,36 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     private bool SpawnCargoShip()
     {
-        // Well out to sea, but inside the world the game allows. At the full world size the ship started beyond that
-        // edge, and its scientists and crates were destroyed as being in an invalid position.
-        float edge = Math.Max(500f, World.WorldSize * 0.65f);
-        double angle;
-
-        lock (_random)
-            angle = _random.NextDouble() * Math.PI * 2d;
-
-        Vector3 position = new(
-            (float)Math.Cos(angle) * edge,
-            0f,
-            (float)Math.Sin(angle) * edge);
-
-        if (Rogue.Terrain.TryGetWaterHeight(position, out float waterHeight))
-            position.y = waterHeight;
-
         // A Cargo Ship is the heaviest spawn on the server (a measured 60 to 160 ms in one tick), so the work is
         // split over two ticks and each half is timed on its own: building the ship, then spawning it with its
         // crates and crew. The next report shows which half costs the most.
         CargoShip? ship;
         using (Measure("events", "cargo-create"))
         {
-            ship = GameManager.server.CreateEntity(CargoShipPrefab, position) as CargoShip;
+            ship = GameManager.server.CreateEntity(CargoShipPrefab) as CargoShip;
             if (ship == null)
                 return false;
 
             // Rust's native Cargo Ship event performs triggered-event initialization before Spawn().
             // This initializes event-specific behaviour, including the normal map/event presentation.
             ship.TriggeredEventSpawn();
+            KeepInsideWorld(ship);
         }
 
         _pendingShip = ship;
         Delay(TimeSpan.Zero, FinishCargoShipSpawn, "eventdirector-cargo-spawn");
         return true;
+    }
+
+    // The game puts the ship up to 3900 m from the middle, 100 m inside the point where positions count as invalid.
+    // The ship is longer than that, so crew and crates at its far end were destroyed as it spawned.
+    private void KeepInsideWorld(CargoShip ship)
+    {
+        float limit = Math.Min(World.WorldSize, 4000f) - 300f;
+        Vector3 position = ship.transform.position;
+        position.x = Mathf.Clamp(position.x, -limit, limit);
+        position.z = Mathf.Clamp(position.z, -limit, limit);
+        ship.transform.position = position;
     }
 
     private void FinishCargoShipSpawn()
