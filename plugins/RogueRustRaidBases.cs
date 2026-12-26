@@ -11,13 +11,13 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.8.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.8.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 0);
-        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 92);
+        private const string PluginVersion = "1.9.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 0);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 94);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustraidbases.admin";
@@ -101,6 +101,7 @@ namespace Oxide.Plugins
             [JsonProperty("Show On The Map")] public bool Markers = true;
             [JsonProperty("Indoor Guard Turrets Stay Off Until The Base Is Attacked")] public bool DormantGuards = true;
             [JsonProperty("Scientists Guard Raid Bases")] public bool Scientists = true;
+            [JsonProperty("Tool Cupboard Room Moves With Each Base")] public bool MovingCore = true;
             [JsonProperty("Diagnostic Logging (Loot, Sizes And Guard Positions In The Console)")] public bool Diagnostics = false;
             [JsonProperty("Chance A Gun, Tool Or Clothing Item Is Skinned (Percent)")] public float SkinChance = 75f;
         }
@@ -161,7 +162,7 @@ namespace Oxide.Plugins
             [JsonProperty("Outdoor Guards (0-8, Scientists Around The Base)")] public int Guards = 0;
             [JsonProperty("Indoor Defenders (0-6, Appear When The Base Is First Damaged)")] public int Defenders = 0;
             [JsonProperty("Guard Mix (Rifle, Shotgun Or Heavy To Weight)")] public Dictionary<string, int> GuardMix = new Dictionary<string, int>();
-            [JsonProperty("Storeys (1-3, Upper Storeys Are Sealed And Hold Turrets And Boxes)")] public int Storeys = 1;
+            [JsonProperty("Storeys (1-4, Upper Storeys Are Sealed And Hold Turrets And Boxes)")] public int Storeys = 1;
             [JsonProperty("Core Boxes (1-4)")] public int CoreBoxes = 2;
             [JsonProperty("Outer Boxes (0-8)")] public int OuterBoxes = 1;
             [JsonProperty("Items In Each Box")] public int Rolls = 5;
@@ -197,6 +198,9 @@ namespace Oxide.Plugins
             [JsonProperty("Roof Turrets (-1 = Same As Tier)")] public int Turrets = -1;
             [JsonProperty("Shotgun Traps (-1 = Same As Tier)")] public int Traps = -1;
             [JsonProperty("Storeys (-1 = Same As Tier)")] public int Storeys = -1;
+            [JsonProperty("Tool Cupboard Floor (Ground, 1, 2 Or 3 To Weight, Empty = Any)")] public Dictionary<string, float> CoreFloors = new Dictionary<string, float>();
+            [JsonProperty("Outdoor Guards (-1 = Same As Tier)")] public int Guards = -1;
+            [JsonProperty("Indoor Defenders (-1 = Same As Tier)")] public int Defenders = -1;
             [JsonProperty("Core Boxes (-1 = Same As Tier)")] public int CoreBoxes = -1;
             [JsonProperty("Outer Boxes (-1 = Same As Tier)")] public int OuterBoxes = -1;
             [JsonProperty("Outer Walls (Empty = Same As Tier)")] public string OuterGrade = string.Empty;
@@ -224,24 +228,29 @@ namespace Oxide.Plugins
                 case "easy":
                     return new List<Variant>
                     {
-                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 55f, "5x5", 45f),
+                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 35f, "5x5", 65f),
                             Layouts = Weights("Square ring", 15f, "Cross", 10f, "L-shape", 12f, "Diagonal", 8f, "Courtyard", 8f, "Long hall", 12f, "S-shape", 10f, "C-shape", 10f, "Hook", 8f, "Wedge", 7f) },
-                        new Variant { Name = "Trapper", Weight = 25f, Sizes = Weights("3x3", 40f, "5x5", 60f), Traps = 3, OuterBoxes = 2, Decoys = 1,
+                        new Variant { Name = "Trapper", Weight = 25f, Sizes = Weights("3x3", 30f, "5x5", 70f), Traps = 3, OuterBoxes = 2, Decoys = 1,
                             Layouts = Weights("Square ring", 10f, "L-shape", 15f, "T-shape", 15f, "Courtyard", 12f, "Comb", 15f, "U-shape", 12f, "Hook", 11f, "C-shape", 10f) },
-                        new Variant { Name = "Stash", Weight = 25f, Sizes = Weights("3x3", 50f, "5x5", 50f), CoreBoxes = 3,
+                        new Variant { Name = "Stash", Weight = 25f, Sizes = Weights("3x3", 30f, "5x5", 70f), CoreBoxes = 3,
                             MixMultipliers = Weights("Resources", 2f, "Components", 1.5f),
-                            Layouts = Weights("Cross", 15f, "Fat cross", 15f, "Octagon", 10f, "Diamond", 10f, "Windmill", 15f, "Cloister", 12f, "Wedge", 12f, "Four towers", 11f) }
+                            Layouts = Weights("Cross", 15f, "Fat cross", 15f, "Octagon", 10f, "Diamond", 10f, "Windmill", 15f, "Cloister", 12f, "Wedge", 12f, "Four towers", 11f) },
+                        new Variant { Name = "Shack", Weight = 20f, Sizes = Weights("3x3", 100f), Traps = 0, Guards = 1, Amount = 0.8f },
+                        new Variant { Name = "Lookout", Weight = 20f, Sizes = Weights("3x3", 40f, "5x5", 60f), Turrets = 1, Storeys = 2, PrizeChance = 5f }
                     };
                 case "medium":
                     return new List<Variant>
                     {
-                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 30f, "5x5", 55f, "7x7", 15f),
+                        new Variant { Name = "Standard", Weight = 50f, Sizes = Weights("3x3", 20f, "5x5", 65f, "7x7", 15f),
                             Layouts = Weights("Square ring", 10f, "Cross", 8f, "Fat cross", 8f, "L-shape", 8f, "T-shape", 8f, "Octagon", 6f, "Courtyard", 6f, "U-shape", 9f, "Windmill", 9f, "S-shape", 8f, "Hook", 8f, "C-shape", 6f, "Comb", 6f) },
                         new Variant { Name = "Fortress", Weight = 25f, Sizes = Weights("5x5", 70f, "7x7", 30f), Turrets = 2, Traps = 1, Storeys = 2,
                             Layouts = Weights("Square ring", 15f, "Octagon", 15f, "Courtyard", 18f, "H-shape", 12f, "Cloister", 15f, "Four towers", 13f, "U-shape", 12f) },
                         new Variant { Name = "Armoury", Weight = 25f, Sizes = Weights("3x3", 25f, "5x5", 60f, "7x7", 15f), PrizeChance = 5f,
                             MixMultipliers = Weights("Guns", 2f, "Ammo", 2f, "Attachments", 2f),
-                            Layouts = Weights("Cross", 12f, "L-shape", 12f, "T-shape", 12f, "Diamond", 12f, "Wedge", 14f, "Windmill", 14f, "Long hall", 12f, "S-shape", 12f) }
+                            Layouts = Weights("Cross", 12f, "L-shape", 12f, "T-shape", 12f, "Diamond", 12f, "Wedge", 14f, "Windmill", 14f, "Long hall", 12f, "S-shape", 12f) },
+                        new Variant { Name = "Bunkhouse", Weight = 20f, Sizes = Weights("5x5", 70f, "7x7", 30f), Guards = 2, Defenders = 3 },
+                        new Variant { Name = "Maze", Weight = 20f, Sizes = Weights("5x5", 60f, "7x7", 40f), Decoys = 3, Traps = 3,
+                            Layouts = Weights("Square ring", 20f, "Comb", 20f, "Cloister", 15f, "Windmill", 15f, "Fat cross", 15f, "U-shape", 15f) }
                     };
                 case "hard":
                     return new List<Variant>
@@ -251,7 +260,9 @@ namespace Oxide.Plugins
                             Layouts = Weights("Square ring", 12f, "Octagon", 15f, "Courtyard", 12f, "H-shape", 10f, "Cloister", 18f, "Four towers", 18f, "C-shape", 15f) },
                         new Variant { Name = "Vault", Weight = 25f, Sizes = Weights("5x5", 40f, "7x7", 60f), CoreBoxes = 4, Traps = 4, Storeys = 2, PrizeChance = 15f, Decoys = 2,
                             MixMultipliers = Weights("Components", 1.5f, "Electrical", 1.5f),
-                            Layouts = Weights("Cross", 10f, "Fat cross", 12f, "L-shape", 10f, "T-shape", 10f, "Diamond", 8f, "Windmill", 15f, "Comb", 15f, "Wedge", 10f, "Hook", 10f) }
+                            Layouts = Weights("Cross", 10f, "Fat cross", 12f, "L-shape", 10f, "T-shape", 10f, "Diamond", 8f, "Windmill", 15f, "Comb", 15f, "Wedge", 10f, "Hook", 10f) },
+                        new Variant { Name = "Citadel", Weight = 20f, Sizes = Weights("5x5", 50f, "7x7", 50f), Storeys = 3 },
+                        new Variant { Name = "Ambush", Weight = 20f, Sizes = Weights("5x5", 50f, "7x7", 50f), Turrets = 1, Traps = 6, Decoys = 3, Defenders = 3 }
                     };
                 case "expert":
                     return new List<Variant>
@@ -261,7 +272,9 @@ namespace Oxide.Plugins
                             MixMultipliers = Weights("Explosives", 2f, "Resources", 1.5f),
                             Layouts = Weights("Octagon", 14f, "Courtyard", 14f, "H-shape", 10f, "Fat cross", 10f, "Cloister", 18f, "Four towers", 17f, "U-shape", 17f) },
                         new Variant { Name = "Gauntlet", Weight = 25f, Sizes = Weights("5x5", 30f, "7x7", 50f, "9x9", 20f), Traps = 4, OuterBoxes = 2, CoreBoxes = 3, Storeys = 2, Decoys = 3, PrizeChance = 10f,
-                            Layouts = Weights("Cross", 12f, "L-shape", 12f, "T-shape", 10f, "Diagonal", 8f, "Courtyard", 8f, "Windmill", 14f, "Comb", 14f, "S-shape", 11f, "Hook", 11f) }
+                            Layouts = Weights("Cross", 12f, "L-shape", 12f, "T-shape", 10f, "Diagonal", 8f, "Courtyard", 8f, "Windmill", 14f, "Comb", 14f, "S-shape", 11f, "Hook", 11f) },
+                        new Variant { Name = "Labyrinth", Weight = 20f, Sizes = Weights("7x7", 50f, "9x9", 50f), Decoys = 4, Traps = 6 },
+                        new Variant { Name = "Keep", Weight = 20f, Sizes = Weights("5x5", 40f, "7x7", 60f), CoreGrade = "TopTier", Storeys = 4, Defenders = 5, PrizeChance = 10f }
                     };
                 default:
                     return new List<Variant> { new Variant { Name = "Standard", Weight = 1f } };
@@ -428,7 +441,7 @@ namespace Oxide.Plugins
                 tier.CoreBoxes = Mathf.Clamp(tier.CoreBoxes, 1, 4);
                 tier.OuterBoxes = Mathf.Clamp(tier.OuterBoxes, 0, 8);
                 tier.Rolls = Mathf.Clamp(tier.Rolls, 1, 30);
-                tier.Storeys = Mathf.Clamp(tier.Storeys, 1, 3);
+                tier.Storeys = Mathf.Clamp(tier.Storeys, 1, 4);
                 tier.PrizeItems = Mathf.Clamp(tier.PrizeItems, 1, 6);
                 tier.Guards = Mathf.Clamp(tier.Guards, 0, 8);
                 tier.Defenders = Mathf.Clamp(tier.Defenders, 0, 6);
@@ -451,7 +464,10 @@ namespace Oxide.Plugins
                     variant.Turrets = Mathf.Clamp(variant.Turrets, -1, 8);
                     variant.Traps = Mathf.Clamp(variant.Traps, -1, 8);
                     variant.Decoys = Mathf.Clamp(variant.Decoys, -1, 4);
-                    variant.Storeys = Mathf.Clamp(variant.Storeys, -1, 3);
+                    variant.Storeys = Mathf.Clamp(variant.Storeys, -1, 4);
+                    variant.Guards = Mathf.Clamp(variant.Guards, -1, 8);
+                    variant.Defenders = Mathf.Clamp(variant.Defenders, -1, 6);
+                    if (variant.CoreFloors == null) variant.CoreFloors = new Dictionary<string, float>();
                     variant.CoreBoxes = Mathf.Clamp(variant.CoreBoxes, -1, 4);
                     variant.OuterBoxes = Mathf.Clamp(variant.OuterBoxes, -1, 8);
                 }
@@ -511,6 +527,12 @@ namespace Oxide.Plugins
             // 1.7.0 adds scientists. An older file has none set, so each tier gets the numbers for its name.
             if (_config.Version < new VersionNumber(1, 7, 0))
                 foreach (Tier tier in _config.Tiers) DefaultGuards(tier);
+            // 1.9.0 moves the cupboard room and adds variants. Saved variants are replaced once; the old file is kept beside the new one.
+            if (_config.Version < new VersionNumber(1, 9, 0))
+            {
+                try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.8.bak", true); } catch { }
+                foreach (Tier tier in _config.Tiers) tier.Variants = DefaultVariants(tier.Name);
+            }
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
         }
@@ -685,7 +707,8 @@ namespace Oxide.Plugins
                 Tier = resolved,
                 Variant = variant != null ? variant.Name : string.Empty,
                 Shape = plan.Shape + " " + cells + "x" + cells + (plan.Storeys > 1 ? ", " + plan.Storeys + " storeys" : string.Empty) +
-                        (plan.Terraces > 1 ? ", " + plan.Terraces + " terraces" : string.Empty),
+                        (plan.Terraces > 1 ? ", " + plan.Terraces + " terraces" : string.Empty) +
+                        (plan.CoreStorey > 1 ? ", cupboard on floor " + (plan.CoreStorey - 1) : string.Empty),
                 Position = site.Position,
                 Rotation = site.Rotation,
                 // From the middle to a corner of the plan.
@@ -760,7 +783,8 @@ namespace Oxide.Plugins
         private StructureRequest PlanRequest(Tier resolved, Variant variant, StructureSite site, int reach, string layout)
         {
             int bonus = Math.Max(0, reach - Math.Max(1, resolved.Rings - 1));
-            int storeys = Mathf.Clamp(resolved.Storeys, 1, 3);
+            int storeys = Mathf.Clamp(resolved.Storeys, 1, 4);
+            int coreStorey = PickCoreStorey(variant);
             return new StructureRequest
             {
                 Shape = layout ?? PickLayout(variant),
@@ -772,11 +796,29 @@ namespace Oxide.Plugins
                 Turrets = Math.Min(8, resolved.Turrets + bonus / 2),
                 Decoys = resolved.Decoys,
                 Storeys = storeys,
+                CoreStorey = coreStorey,
+                MoveCore = _config.General.MovingCore,
+                Mirror = true,
                 UpperBoxes = storeys > 1 ? Math.Min(6, (storeys - 1) * 2) : 0,
                 Elevation = site.Elevation,
                 Ground = site.Ground,
                 TerraceStep = site.TerraceStep
             };
+        }
+
+        // The floor the tool cupboard is on: any of the four with equal odds unless the variant weighs them. 1 is the ground.
+        private static int PickCoreStorey(Variant variant)
+        {
+            int any = UnityEngine.Random.Range(1, 5);
+            if (variant == null || variant.CoreFloors == null) return any;
+            var options = new List<KeyValuePair<int, float>>();
+            foreach (KeyValuePair<string, float> pair in variant.CoreFloors)
+            {
+                int floor = 0;
+                if (pair.Value > 0f && (string.Equals(pair.Key, "Ground", StringComparison.OrdinalIgnoreCase) || int.TryParse(pair.Key, out floor)) && floor >= 0 && floor <= 3)
+                    options.Add(new KeyValuePair<int, float>(floor + 1, pair.Value));
+            }
+            return Pick(options, any);
         }
 
         // The tier's size, or one of the variant's sizes drawn by weight.
@@ -842,6 +884,8 @@ namespace Oxide.Plugins
             if (variant.Decoys >= 0) result.Decoys = variant.Decoys;
             if (!string.IsNullOrEmpty(variant.MiddleDoor)) result.MiddleDoor = variant.MiddleDoor;
             if (variant.Storeys >= 1) result.Storeys = variant.Storeys;
+            if (variant.Guards >= 0) result.Guards = variant.Guards;
+            if (variant.Defenders >= 0) result.Defenders = variant.Defenders;
             if (variant.CoreBoxes >= 0) result.CoreBoxes = Mathf.Max(1, variant.CoreBoxes);
             if (variant.OuterBoxes >= 0) result.OuterBoxes = variant.OuterBoxes;
             if (!string.IsNullOrEmpty(variant.OuterGrade)) result.OuterGrade = variant.OuterGrade;
@@ -868,7 +912,7 @@ namespace Oxide.Plugins
             if (piece.Kind == StructurePieceKind.Foundation)
                 raid.Floors.Add(new KeyValuePair<int, Vector3>(piece.Room, entity.transform.position));
             if (piece.Kind == StructurePieceKind.Cupboard) raid.CoreRoom = piece.Room;
-            if (piece.Kind == StructurePieceKind.Door)
+            if (piece.Kind == StructurePieceKind.Door || piece.Kind == StructurePieceKind.Hatch)
             {
                 // A door is recorded against the room that leads through it, which makes these the rooms on the way in.
                 if (piece.Tier != StructureTier.Decoy) raid.DoorRooms.Add(piece.Room);

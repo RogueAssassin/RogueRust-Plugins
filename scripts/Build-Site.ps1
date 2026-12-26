@@ -334,7 +334,8 @@ $variantRows = foreach ($tier in $designs.tiers) {
     foreach ($variant in $tier.variants) {
         $changes = @(
             (Format-Change $variant.turrets 'turrets'), (Format-Change $variant.traps 'traps'),
-            (Format-Change $variant.storeys 'storeys'), (Format-Change $variant.decoys 'decoy doors')
+            (Format-Change $variant.storeys 'storeys'), (Format-Change $variant.decoys 'decoy doors'),
+            (Format-Change $variant.guards 'guards'), (Format-Change $variant.defenders 'defenders')
         ) | Where-Object { $_ }
         $changeText = if ($changes) { $changes -join ', ' } else { 'Tier settings' }
         $sizeText = if ($variant.sizes) { $variant.sizes -join ', ' } else { "$($tier.size)x$($tier.size)" }
@@ -356,11 +357,13 @@ $designBody = @"
 <h2>How a base is put together</h2>
 <ul>
   <li><strong>One way in.</strong> A single door leads in from outside, then one door into each room on the way to the core. Every door has a code lock, so the way through is explosives.</li>
-  <li><strong>The core</strong> holds the tool cupboard and the best loot. Other rooms off the route are sealed.</li>
+  <li><strong>The core</strong> holds the tool cupboard and the best loot. It is in a different room each time, on the ground or any of three floors above. Other rooms off the route are sealed.</li>
+  <li><strong>Ladder hatches</strong> lead up to an upstairs core. They are locked and have to be blown open like the doors, and raiders need their own ladders to climb up.</li>
   <li><strong>Decoy doors</strong> lead into side rooms with a shotgun trap and a box.</li>
-  <li><strong>Turrets.</strong> Half stand indoors facing a doorway and stay off until the base is first hit. The rest are roof sentries, spread apart, one watching the entrance.</li>
+  <li><strong>Traps.</strong> About half watch a doorway and the rest watch a plain wall, so blowing a way in can meet one.</li>
+  <li><strong>Turrets.</strong> Half stand indoors facing a doorway and stay off until the base is first hit. The rest are roof sentries no higher than the second floor, spread apart, one watching the entrance.</li>
   <li><strong>Scientists.</strong> The game's own scientists guard the outside, and on tougher tiers more appear inside when the base is first damaged. They are only there while players are near, and ones you kill stay dead.</li>
-  <li><strong>Slopes and storeys.</strong> Bases can step down sloping ground, and some variants add sealed upper storeys.</li>
+  <li><strong>Slopes and storeys.</strong> Bases can step down sloping ground, and stand up to four storeys tall.</li>
   <li><strong>Loot.</strong> The explosives needed to get in are partly or fully put back in the core, and a counter above the hotbar shows how many items are left.</li>
 </ul>
 

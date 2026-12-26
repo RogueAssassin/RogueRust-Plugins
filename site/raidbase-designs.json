@@ -1011,6 +1011,8 @@
           "traps": -1,
           "storeys": -1,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "3x3",
             "5x5"
@@ -1035,6 +1037,8 @@
           "traps": 3,
           "storeys": -1,
           "decoys": 1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "3x3",
             "5x5"
@@ -1057,6 +1061,8 @@
           "traps": -1,
           "storeys": -1,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "3x3",
             "5x5"
@@ -1070,6 +1076,39 @@
             "Cloister",
             "Wedge",
             "Four towers"
+          ]
+        },
+        {
+          "name": "Shack",
+          "weight": 20.0,
+          "turrets": -1,
+          "traps": 0,
+          "storeys": -1,
+          "decoys": -1,
+          "guards": 1,
+          "defenders": -1,
+          "sizes": [
+            "3x3"
+          ],
+          "layouts": [
+            null
+          ]
+        },
+        {
+          "name": "Lookout",
+          "weight": 20.0,
+          "turrets": 1,
+          "traps": -1,
+          "storeys": 2,
+          "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
+          "sizes": [
+            "3x3",
+            "5x5"
+          ],
+          "layouts": [
+            null
           ]
         }
       ]
@@ -1105,6 +1144,8 @@
           "traps": -1,
           "storeys": -1,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "3x3",
             "5x5",
@@ -1133,6 +1174,8 @@
           "traps": 1,
           "storeys": 2,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "5x5",
             "7x7"
@@ -1154,6 +1197,8 @@
           "traps": -1,
           "storeys": -1,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "3x3",
             "5x5",
@@ -1168,6 +1213,45 @@
             "Windmill",
             "Long hall",
             "S-shape"
+          ]
+        },
+        {
+          "name": "Bunkhouse",
+          "weight": 20.0,
+          "turrets": -1,
+          "traps": -1,
+          "storeys": -1,
+          "decoys": -1,
+          "guards": 2,
+          "defenders": 3,
+          "sizes": [
+            "5x5",
+            "7x7"
+          ],
+          "layouts": [
+            null
+          ]
+        },
+        {
+          "name": "Maze",
+          "weight": 20.0,
+          "turrets": -1,
+          "traps": 3,
+          "storeys": -1,
+          "decoys": 3,
+          "guards": -1,
+          "defenders": -1,
+          "sizes": [
+            "5x5",
+            "7x7"
+          ],
+          "layouts": [
+            "Square ring",
+            "Comb",
+            "Cloister",
+            "Windmill",
+            "Fat cross",
+            "U-shape"
           ]
         }
       ]
@@ -1205,6 +1289,8 @@
           "traps": -1,
           "storeys": -1,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "5x5",
             "7x7",
@@ -1221,6 +1307,8 @@
           "traps": -1,
           "storeys": 2,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "5x5",
             "7x7",
@@ -1243,6 +1331,8 @@
           "traps": 4,
           "storeys": 2,
           "decoys": 2,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "5x5",
             "7x7"
@@ -1257,6 +1347,40 @@
             "Comb",
             "Wedge",
             "Hook"
+          ]
+        },
+        {
+          "name": "Citadel",
+          "weight": 20.0,
+          "turrets": -1,
+          "traps": -1,
+          "storeys": 3,
+          "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
+          "sizes": [
+            "5x5",
+            "7x7"
+          ],
+          "layouts": [
+            null
+          ]
+        },
+        {
+          "name": "Ambush",
+          "weight": 20.0,
+          "turrets": 1,
+          "traps": 6,
+          "storeys": -1,
+          "decoys": 3,
+          "guards": -1,
+          "defenders": 3,
+          "sizes": [
+            "5x5",
+            "7x7"
+          ],
+          "layouts": [
+            null
           ]
         }
       ]
@@ -1294,6 +1418,8 @@
           "traps": -1,
           "storeys": 2,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "5x5",
             "7x7",
@@ -1310,6 +1436,8 @@
           "traps": -1,
           "storeys": 3,
           "decoys": -1,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "7x7",
             "9x9"
@@ -1331,6 +1459,8 @@
           "traps": 4,
           "storeys": 2,
           "decoys": 3,
+          "guards": -1,
+          "defenders": -1,
           "sizes": [
             "5x5",
             "7x7",
@@ -1346,6 +1476,40 @@
             "Comb",
             "S-shape",
             "Hook"
+          ]
+        },
+        {
+          "name": "Labyrinth",
+          "weight": 20.0,
+          "turrets": -1,
+          "traps": 6,
+          "storeys": -1,
+          "decoys": 4,
+          "guards": -1,
+          "defenders": -1,
+          "sizes": [
+            "7x7",
+            "9x9"
+          ],
+          "layouts": [
+            null
+          ]
+        },
+        {
+          "name": "Keep",
+          "weight": 20.0,
+          "turrets": -1,
+          "traps": -1,
+          "storeys": 4,
+          "decoys": -1,
+          "guards": -1,
+          "defenders": 5,
+          "sizes": [
+            "5x5",
+            "7x7"
+          ],
+          "layouts": [
+            null
           ]
         }
       ]
