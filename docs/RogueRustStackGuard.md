@@ -2,7 +2,7 @@
 
 > Stops items that hold other items from being merged into a stack, so nothing inside them is destroyed.
 
-**Version:** `1.2.0`  
+**Version:** `1.2.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.75 or newer

@@ -23,12 +23,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.16")]
+[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.17")]
 [Description("RogueRust Extension DLL advanced administration workspace with F1-style RogueUI, non-blocking workflows, DLL-backed diagnostics, bulk administration, advanced plugin/ConVar management, teleport return, inventory inspection, spectate, moderation notes, audit history and vanish.")]
 public sealed class RogueRustAdminMenu : RogueRustPlugin
 {
-    private const string PluginVersion = "2.5.16";
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 16);
+    private const string PluginVersion = "2.5.17";
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 17);
     private const string Root = "RogueRustAdminMenu.Main";
     private const string Popup = "RogueRustAdminMenu.Popup";
     private const string Overlay = "RogueRustAdminMenu.Overlay";
@@ -321,9 +321,6 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
             RememberPlayer(player, true);
         RestoreVanishedAdmins();
 
-        LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustAdminMenu/; Lang=<language>/RogueRust/RogueRustAdminMenu/messages.json");
     }
 
     private void OnPlayerConnected(BasePlayer player)

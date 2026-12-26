@@ -14,12 +14,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustFurnaceSplitter", "RogueAssassin", "2.1.10")]
+    [Info("RogueRustFurnaceSplitter", "RogueAssassin", "2.1.11")]
     [Description("Optimized RogueRust furnace splitting with automatic fuel management, configurable stack distribution, ETA display, and responsive UI.")]
     public sealed class RogueRustFurnaceSplitter : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.10";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 10);
+        private const string PluginVersion = "2.1.11";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 11);
 
         [PluginReference]
         private Plugin UIScaleManager;
@@ -84,9 +84,6 @@ namespace Oxide.Plugins
             // looting a supported oven, so it is subscribed while the looter list is not empty.
             Unsubscribe(nameof(CanMoveItem));
             LoadLanguageFiles();
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustFurnaceSplitter/; Lang=<language>/RogueRust/RogueRustFurnaceSplitter/messages.json");
         }
 
         private void OnServerInitialized()

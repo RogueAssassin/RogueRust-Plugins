@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.10")]
+    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.11")]
     [Description("RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.")]
     public sealed class RogueRustRandoSpawns : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.10";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 10);
+        private const string PluginVersion = "2.1.11";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 11);
         [PluginReference]
         private Plugin ZoneManager;
 
@@ -46,9 +46,6 @@ namespace Oxide.Plugins
         private void Init()
         {
             LoadLanguageFiles();
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustRandoSpawns/; Lang=<language>/RogueRust/RogueRustRandoSpawns/messages.json");
         }
 
         private void OnServerInitialized()

@@ -2,7 +2,7 @@
 
 > Keeps a heavily damaged Patrol Helicopter near its last valid attacker.
 
-**Version:** `2.1.8`  
+**Version:** `2.1.9`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer

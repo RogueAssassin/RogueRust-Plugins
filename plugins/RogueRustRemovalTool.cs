@@ -12,11 +12,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRemovalTool", "RogueAssassin", "2.0.8")]
+    [Info("RogueRustRemovalTool", "RogueAssassin", "2.0.9")]
     [Description("RogueRust-native building and deployable removal tool.")]
     public sealed class RogueRustRemovalTool : RogueRustPlugin
     {
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 8);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 9);
         private const string UiName = "RogueRustRemovalTool.Hud";
         private const string UiRoot = "RogueRustRemovalTool.UI.Root";
         private const string UiSession = "RogueRustRemovalTool.UI.Session";
@@ -474,7 +474,6 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            LogInformation("Lifecycle", Name + " v" + CurrentVersion + " initialized using RogueRust services.");
         }
 
         private void OnServerInitialized()

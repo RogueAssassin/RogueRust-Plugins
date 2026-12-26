@@ -11,7 +11,7 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.7")]
+    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.8")]
     [Description("Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.")]
     public sealed class RogueRustBuildingManager : RogueRustPlugin
     {
@@ -22,8 +22,8 @@ namespace Oxide.Plugins
         [RoguePermission] private const string NoCostPermission = "roguerustbuildingmanager.nocost";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustbuildingmanager.admin";
 
-        private const string PluginVersion = "1.2.7";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 7);
+        private const string PluginVersion = "1.2.8";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 8);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         private const string DataKey = "RogueRustBuildingManager/players";
@@ -196,7 +196,6 @@ namespace Oxide.Plugins
         {
             _data = LoadData(DataKey, () => new PlayerData()) ?? new PlayerData();
             if (_data.Players == null) _data.Players = new Dictionary<ulong, PlayerPreferences>();
-            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
         }
 
         private void OnServerInitialized()

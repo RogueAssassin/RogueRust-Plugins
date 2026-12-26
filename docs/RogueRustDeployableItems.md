@@ -2,7 +2,7 @@
 
 > Deployable items that players buy from merchants and place in their base: a customisable recycler, and the Test Generator.
 
-**Version:** `1.3.2`  
+**Version:** `1.3.3`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.83 or newer (4.4.87 for the Test Generator)

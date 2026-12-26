@@ -11,7 +11,7 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.9")]
+    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.10")]
     [Description("Custom connect/disconnect messages and public player-list commands powered by RogueRust.")]
     public sealed class RogueRustCustomPlayerMessages : RogueRustPlugin
     {
@@ -27,9 +27,9 @@ namespace Oxide.Plugins
         private const string DefaultLanguage = "en";
         private const string DefaultCountryLookupUrl = "http://ip-api.com/json/{0}?fields=status,message,country,countryCode";
 
-        private const string PluginVersion = "3.1.9";
+        private const string PluginVersion = "3.1.10";
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 9);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 10);
 
         private Configuration _config;
         private CountryCacheStore _cacheStore;
@@ -218,9 +218,6 @@ namespace Oxide.Plugins
             LoadLanguageFiles();
             LoadCountryCache();
 
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustCustomPlayerMessages/; Lang=<language>/RogueRust/RogueRustCustomPlayerMessages/messages.json");
         }
 
         private void OnServerInitialized()

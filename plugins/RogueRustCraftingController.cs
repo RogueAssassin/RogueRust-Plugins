@@ -11,13 +11,13 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustCraftingController", "RogueAssassin", "2.1.8")]
+    [Info("RogueRustCraftingController", "RogueAssassin", "2.1.9")]
     [Description("RogueRust-powered crafting control with legacy configuration and permission compatibility.")]
 
     public sealed class RogueRustCraftingController : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.8";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 8);
+        private const string PluginVersion = "2.1.9";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 9);
         private const string PluginDataPath = "RogueRustCraftingController";
         private const string LanguageFileName = "messages.json";
         #region Config
@@ -271,9 +271,6 @@ namespace Oxide.Plugins
                 Rogue.Permissions.Register(perm, this);
 
             LoadLanguageFiles();
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustCraftingController/; Lang=<language>/RogueRust/RogueRustCraftingController/messages.json");
 
             if (config.General.SimpleMode)
             {

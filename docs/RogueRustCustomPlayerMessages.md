@@ -1,6 +1,6 @@
 # RogueRust Custom Player Messages
 
-**Version:** `3.1.9`  
+**Version:** `3.1.10`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  

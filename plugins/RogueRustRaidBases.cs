@@ -11,13 +11,13 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.7.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.8.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.7.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 7, 0);
-        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 91);
+        private const string PluginVersion = "1.8.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 0);
+        private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 92);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustraidbases.admin";
@@ -101,6 +101,7 @@ namespace Oxide.Plugins
             [JsonProperty("Show On The Map")] public bool Markers = true;
             [JsonProperty("Indoor Guard Turrets Stay Off Until The Base Is Attacked")] public bool DormantGuards = true;
             [JsonProperty("Scientists Guard Raid Bases")] public bool Scientists = true;
+            [JsonProperty("Diagnostic Logging (Loot, Sizes And Guard Positions In The Console)")] public bool Diagnostics = false;
             [JsonProperty("Chance A Gun, Tool Or Clothing Item Is Skinned (Percent)")] public float SkinChance = 75f;
         }
 
@@ -528,7 +529,6 @@ namespace Oxide.Plugins
             cmd.AddConsoleCommand("rrraid.spawn", this, nameof(SpawnConsoleCommand));
             // Damage is the busiest hook on the server. Listen only while a raid base is standing.
             Unsubscribe(nameof(OnEntityTakeDamage));
-            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
         }
 
         private bool _damageHooked;
@@ -915,9 +915,9 @@ namespace Oxide.Plugins
             if (_config.General.Markers) AddMarkers(raid);
             string grid = GridReference(raid.Position);
             Announce("Announce.Spawned", raid.Tier.Name, grid);
-            LogInformation("Loot", raid.Tier.Name + " base #" + raid.Id + ": " + raid.Doors.Count + " door(s) to breach, about " + Mathf.Round(raid.BreachSulfur) +
+            Diagnostic("Loot", raid.Tier.Name + " base #" + raid.Id + ": " + raid.Doors.Count + " door(s) to breach, about " + Mathf.Round(raid.BreachSulfur) +
                 " sulfur of explosives, " + Mathf.Round(raid.RefundSulfur) + " sulfur put back (" + raid.Tier.Refund + "%), " + raid.ItemsStart + " items in all.");
-            LogInformation("Spawn", "Built " + raid.Tier.Name + " base #" + raid.Id + " (" + raid.Variant + ", " + raid.Shape + ") at " + grid + " (" + raid.Spawned.Count + " entities" + (build.Buried > 0 ? ", " + build.Buried + " BELOW THE GROUND" : string.Empty) + ").");
+            Diagnostic("Spawn", "Built " + raid.Tier.Name + " base #" + raid.Id + " (" + raid.Variant + ", " + raid.Shape + ") at " + grid + " (" + raid.Spawned.Count + " entities" + (build.Buried > 0 ? ", " + build.Buried + " BELOW THE GROUND" : string.Empty) + ").");
         }
         private void Keep(Base raid, BaseEntity entity)
         {
@@ -1255,7 +1255,11 @@ namespace Oxide.Plugins
 
         private void PostGuards(Base raid)
         {
-            if (!_config.General.Scientists || raid.Tier.Guards + raid.Tier.Defenders == 0) return;
+            if (!_config.General.Scientists || raid.Tier.Guards + raid.Tier.Defenders == 0)
+            {
+                ReportBuilt(raid);
+                return;
+            }
             // The game has to learn about the new walls and floors before anyone can stand on or around them.
             Rogue.Npcs.RefreshNavigation(raid.Position, raid.Span + 20f);
             // Set now, so a hit before the defenders are listed is not lost.
@@ -1265,7 +1269,24 @@ namespace Oxide.Plugins
                 if (_unloading || !_bases.Contains(raid)) return;
                 PostOutdoorGuards(raid);
                 PostDefenders(raid);
+                ReportBuilt(raid);
             });
+        }
+
+        // The one line every base gets. It waits for the guards, so their number and kinds are known.
+        private void ReportBuilt(Base raid)
+        {
+            NpcKind[] kinds = raid.Squads.SelectMany(squad => Rogue.Npcs.Kinds(squad)).ToArray();
+            string guards = kinds.Length == 0 ? "no guards" : kinds.Length + (kinds.Length == 1 ? " guard (" : " guards (") +
+                kinds.Count(kind => kind == NpcKind.Rifle) + " Rifle, " + kinds.Count(kind => kind == NpcKind.Shotgun) + " Shotgun, " +
+                kinds.Count(kind => kind == NpcKind.Heavy) + " Heavy)";
+            Puts("Built " + raid.Tier.Name + " Base (Type: " + (string.IsNullOrEmpty(raid.Variant) ? "Standard" : raid.Variant) +
+                ") at Location " + GridReference(raid.Position) + " with " + guards);
+        }
+
+        private void Diagnostic(string area, string message)
+        {
+            if (_config.General.Diagnostics) LogInformation(area, message);
         }
 
         private void PostOutdoorGuards(Base raid)
@@ -1328,7 +1349,7 @@ namespace Oxide.Plugins
                 if (seen.Count != 1) return;
                 timer.Once(8f, () =>
                 {
-                    LogInformation("Guards", "Base #" + raid.Id + " " + raid.Tier.Name + ": " + seen.Count + " of " + wanted + " " + role +
+                    Diagnostic("Guards", "Base #" + raid.Id + " " + raid.Tier.Name + ": " + seen.Count + " of " + wanted + " " + role +
                         " appeared at " + string.Join(" ", seen) + ".");
                     // Cleared so a squad that comes back after everyone left is reported again.
                     seen.Clear();

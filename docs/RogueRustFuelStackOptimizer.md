@@ -1,6 +1,6 @@
 # RogueRust Fuel Stack Optimizer
 
-**Version:** `2.1.9`  
+**Version:** `2.1.10`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  

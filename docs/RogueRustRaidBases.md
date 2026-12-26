@@ -2,15 +2,16 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.7.0`  
+**Version:** `1.8.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
-**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.91 or newer
+**Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.92 or newer
 
 [Plugin source](../plugins/RogueRustRaidBases.cs) · [Back to plugin catalogue](../README.md)
 
 ## Recent Changes
 
+- **1.8.0:** One line in the console for each base built. `Diagnostic Logging` brings back the loot, size and guard position lines. Needs RogueRust 4.4.92 or newer.
 - **1.7.0:** Scientists guard raid bases: some around the base, and on tougher tiers some inside who appear when the base is first damaged. Needs RogueRust 4.4.91 or newer.
 - **1.6.1:** The spawn commands take a variant name, so an admin can build a particular one, for example `/raidbase spawn expert gauntlet here`.
 - **1.6.0:** The explosives it costs to get in are put back. For every base the plugin works out the cheapest way through each door on the way in (rockets, satchels, C4 or beancans, from the doors' real health and the explosives' real damage), turns that into sulfur, and puts back a percentage of it in the core boxes: Easy 100%, Medium 125%, Hard 150%, Expert 200%. A loot counter above the hotbar shows each nearby player how many items are left in the base and turns to "cleared" at zero. Ten new layouts and indoor guard turrets (RogueRust 4.4.89). Doors get tougher the deeper you go, decoy doors lead into trapped side rooms, indoor guard turrets stay off until the base is first attacked, and every core holds a guaranteed share of loot. Older variant settings are replaced by the new defaults once (the old file is kept as `.1.5.bak`).

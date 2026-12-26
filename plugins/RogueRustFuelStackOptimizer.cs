@@ -11,14 +11,14 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustFuelStackOptimizer", "RogueAssassin", "2.1.9")]
+    [Info("RogueRustFuelStackOptimizer", "RogueAssassin", "2.1.10")]
     [Description("Optimises dedicated Rust fuel containers through cached discovery using native Oxide/Carbon hooks.")]
     public sealed class RogueRustFuelStackOptimizer : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustfuelstackoptimizer.admin";
-        private const string PluginVersion = "2.1.9";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 9);
+        private const string PluginVersion = "2.1.10";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 10);
 
         private static readonly string[] DefaultFuelItems =
         {
@@ -36,6 +36,7 @@ namespace Oxide.Plugins
         };
 
         private ConfigData _config;
+        private readonly Dictionary<ItemContainer, int> _originalSizes = new Dictionary<ItemContainer, int>();
         private readonly Dictionary<string, TrackedContainer> _containers =
             new Dictionary<string, TrackedContainer>(StringComparer.OrdinalIgnoreCase);
         // Network id -> container identities, so entity kills are an O(1) lookup instead of a scan of
@@ -307,9 +308,6 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=None; Lang=None");
         }
 
         private void OnServerInitialized()
@@ -323,6 +321,8 @@ namespace Oxide.Plugins
         private void Unload()
         {
             _unloading = true;
+            foreach (KeyValuePair<ItemContainer, int> original in _originalSizes) original.Key.maxStackSize = original.Value;
+            _originalSizes.Clear();
             _scanScheduled = false;
             _applyScheduled = false;
             _scanQueue.Clear();
@@ -666,6 +666,8 @@ namespace Oxide.Plugins
 
         private void ApplyStackSize(TrackedContainer tracked)
         {
+            // Kept from before the first change, so unloading can put it back.
+            if (!_originalSizes.ContainsKey(tracked.Container)) _originalSizes[tracked.Container] = tracked.Container.maxStackSize;
             tracked.Container.maxStackSize = ResolveMaximum(tracked.Entity);
         }
 
@@ -697,7 +699,11 @@ namespace Oxide.Plugins
             if (!_identitiesByNetId.TryGetValue(networkId, out keys)) return;
             _identitiesByNetId.Remove(networkId);
             for (int i = 0; i < keys.Count; i++)
+            {
+                TrackedContainer gone;
+                if (_containers.TryGetValue(keys[i], out gone) && gone.Container != null) _originalSizes.Remove(gone.Container);
                 _containers.Remove(keys[i]);
+            }
         }
 
         private int CountPrefabs()

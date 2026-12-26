@@ -19,7 +19,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-	[Info("RogueRustDeathNotes", "RogueAssassin", "2.5.10")]
+	[Info("RogueRustDeathNotes", "RogueAssassin", "2.5.11")]
 	[Description("RogueRustDeathNotes - RogueRust death notification engine, based on the original Death Notes concept, with integrated native GUI output and per-player controls.")]
 	public sealed class RogueRustDeathNotes : RogueRustPlugin
 	{
@@ -41,9 +41,9 @@ namespace Oxide.Plugins
         [RoguePermission]
         private const string TeamOnlyPermission = "roguerustdeathnotes.seeteamonly";
 
-		private const string PluginVersion = "2.5.10";
+		private const string PluginVersion = "2.5.11";
 
-		private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 10);
+		private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 11);
 
 		private static RogueRustDeathNotes _instance;
 
@@ -226,9 +226,6 @@ namespace Oxide.Plugins
                 }
             }
 
-			LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustDeathNotes/; Lang=<language>/RogueRust/RogueRustDeathNotes/messages.json");
 		}
 
         private void MigrateLegacyConfigKeys()
@@ -366,7 +363,8 @@ namespace Oxide.Plugins
                 SaveTranslationData();
             }
             DestroyGuiForAll();
-            LogInformation("Lifecycle", "Unloading RogueRustDeathNotes.");
+            // The markers put on flames to credit a kill would otherwise stay on them after the plugin is gone.
+            foreach (Flame flame in UnityEngine.Object.FindObjectsByType<Flame>(FindObjectsSortMode.None)) UnityEngine.Object.Destroy(flame);
 			_instance = null;
 		}
 

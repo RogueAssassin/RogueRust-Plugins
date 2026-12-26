@@ -1,6 +1,6 @@
 # RogueRust Event Director
 
-**Version:** `1.5.2`  
+**Version:** `1.5.3`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  

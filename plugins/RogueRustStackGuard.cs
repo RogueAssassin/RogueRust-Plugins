@@ -7,12 +7,12 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustStackGuard", "RogueAssassin", "1.2.0")]
+    [Info("RogueRustStackGuard", "RogueAssassin", "1.2.1")]
     [Description("Stops items that hold other items from being merged into a stack, which would destroy what is inside them.")]
     public sealed class RogueRustStackGuard : RogueRustPlugin
     {
-        private const string PluginVersion = "1.2.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 0);
+        private const string PluginVersion = "1.2.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 1);
         private const string AdminPermission = "rogueruststackguard.admin";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermissionDeclaration = AdminPermission;
 
@@ -70,7 +70,6 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized. Config=" + Name + ".json; Data=None; Lang=None");
         }
 
         private void OnServerInitialized()

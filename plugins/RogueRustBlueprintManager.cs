@@ -10,13 +10,13 @@ using Oxide.Ext.RogueRust.Plugins;
 using Oxide.Ext.RogueRust.SDK;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBlueprintManager", "RogueAssassin", "2.1.9")]
+    [Info("RogueRustBlueprintManager", "RogueAssassin", "2.1.10")]
     [Description("RogueRust-powered blueprint management with legacy permission and command compatibility.")]
 
     public sealed class RogueRustBlueprintManager : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.9";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 9);
+        private const string PluginVersion = "2.1.10";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 10);
         private const string LanguageFolder = "RogueRustBlueprintManager";
         private const string LanguageFile = "messages.json";
 
@@ -267,9 +267,6 @@ namespace Oxide.Plugins
         private void Init()
         {
             LoadLanguageFiles();
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustBlueprintManager/; Lang=<language>/RogueRust/RogueRustBlueprintManager/messages.json");
         }
 
 

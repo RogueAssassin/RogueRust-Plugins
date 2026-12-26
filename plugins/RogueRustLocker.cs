@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.4.1")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.4.2")]
     [Description("Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.4.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 1);
+        private const string PluginVersion = "1.4.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -155,7 +155,6 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
         }
 
         private void OnServerInitialized()

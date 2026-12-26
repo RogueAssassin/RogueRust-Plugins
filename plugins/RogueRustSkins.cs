@@ -17,12 +17,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustSkins", "RogueAssassin", "2.3.12")]
+    [Info("RogueRustSkins", "RogueAssassin", "2.3.13")]
     [Description("Performance-first Skinner-style native Rust skin browser powered by RogueRust services.")]
     public sealed class RogueRustSkins : RogueRustPlugin
     {
-        private const string PluginVersion = "2.3.12";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 12);
+        private const string PluginVersion = "2.3.13";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 13);
         [RoguePermission(Default = RoguePermissionLevel.Player)]
         private const string PermissionUse = "roguerustskins.use";
         [RoguePermission(Default = RoguePermissionLevel.Player)]
@@ -409,9 +409,6 @@ namespace Oxide.Plugins
             // OnItemAddedToContainer fires for every item added to any container on the server. It is only
             // needed while an online player has auto skins on (see UpdateAutoSkinSubscription).
             Unsubscribe(nameof(OnItemAddedToContainer));
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=RogueRust/RogueRustSkins/; Lang=None");
             cmd.AddChatCommand("skin", this, nameof(CommandSkin));
             cmd.AddChatCommand("skins", this, nameof(CommandSkins));
             cmd.AddChatCommand("s", this, nameof(CommandSkin));

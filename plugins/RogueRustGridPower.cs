@@ -10,13 +10,13 @@ using System.IO;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustGridPower", "RogueAssassin", "2.1.0")]
+    [Info("RogueRustGridPower", "RogueAssassin", "2.1.1")]
     [Description("RogueRust GridPower: automatic world streetlights plus output control for Rust's native power-grid access points.")]
     public sealed class RogueRustGridPower : RogueRustPlugin
     {
         #region Constants
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 0);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 1);
         private static readonly VersionNumber MinimumBackend = new VersionNumber(4, 4, 56);
 
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
@@ -425,7 +425,6 @@ namespace Oxide.Plugins
             if (_config == null || !_config.Ladders.Enabled)
                 Unsubscribe(nameof(OnActiveItemChanged));
 
-            LogInformation("Lifecycle", Name + " v" + CurrentVersion + " initialized using RogueRust services.");
 
             try
             {
@@ -1367,6 +1366,12 @@ namespace Oxide.Plugins
 
             if (_gridPower != null)
                 _gridPower.GridStateChanged -= OnGridStateChanged;
+
+            // The streetlights belong to the extension, so they stay on unless they are switched off here.
+            if (_gridPower != null)
+            {
+                _gridPower.SetStreetlights(false);
+            }
 
             _lastDesiredState = null;
         }

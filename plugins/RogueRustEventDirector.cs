@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.5.2")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.5.3")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.5.2";
+    private const string PluginVersion = "1.5.3";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 2);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 3);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -48,9 +48,6 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     private void Init()
     {
-        LogInformation("Lifecycle",
-        $"{Name} {PluginVersion} initialized. " +
-        $"Config={Name}.json; Data=RogueRust/RogueRustEventDirector/; Lang=None");
         // JSON.NET normally populates pre-initialized collections. GameTip message lists have
         // built-in defaults, so Populate would append the saved JSON messages to those defaults on
         // every load. Replace collection instances instead, matching the RogueRust config standard.

@@ -2,7 +2,7 @@
 
 > RogueRust-powered blueprint management with legacy permission and command compatibility.
 
-**Version:** `2.1.9`  
+**Version:** `2.1.10`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  

@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustHackableCrateTracker", "RogueAssassin", "2.3.0")]
+    [Info("RogueRustHackableCrateTracker", "RogueAssassin", "2.3.1")]
     [Description("Reports who starts hacking a locked crate, who loots it, and crates left unopened after they unlock.")]
     public sealed class RogueRustHackableCrateTracker : RogueRustPlugin
     {
-        private const string PluginVersion = "2.3.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 0);
+        private const string PluginVersion = "2.3.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 1);
         [RoguePermission(Default = RoguePermissionLevel.Player)]
         private const string PermissionUse = "roguerusthackablecratetracker.use";
 
@@ -163,7 +163,6 @@ namespace Oxide.Plugins
 
         private void Init()
         {
-            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
         }
 
         private void OnServerInitialized()

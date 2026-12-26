@@ -10,12 +10,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustDeployableItems", "RogueAssassin", "1.3.2")]
+    [Info("RogueRustDeployableItems", "RogueAssassin", "1.3.3")]
     [Description("Recyclers that players buy from merchants, place in their base and customise.")]
     public sealed class RogueRustDeployableItems : RogueRustPlugin
     {
-        private const string PluginVersion = "1.3.2";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 2);
+        private const string PluginVersion = "1.3.3";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 3);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
         // Older extensions send item pictures with "skinid":0, which the game client cannot build; it disconnects the player.
         private static readonly VersionNumber ItemPictureExtension = new VersionNumber(4, 4, 87);
@@ -295,7 +295,6 @@ namespace Oxide.Plugins
                 if (name.StartsWith(PermissionPrefix, StringComparison.OrdinalIgnoreCase) && !permission.PermissionExists(name))
                     permission.RegisterPermission(name, this);
             cmd.AddConsoleCommand("rrdr.give", this, nameof(GiveConsoleCommand));
-            LogInformation("Lifecycle", Name + " " + PluginVersion + " initialized.");
         }
 
         private void OnServerInitialized()

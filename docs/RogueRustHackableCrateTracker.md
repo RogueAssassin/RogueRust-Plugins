@@ -2,7 +2,7 @@
 
 > Reports who starts hacking a locked crate, who loots it, and crates left unopened after they unlock.
 
-**Version:** `2.3.0`  
+**Version:** `2.3.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer

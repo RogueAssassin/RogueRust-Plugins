@@ -9,7 +9,7 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustTurretLimitOverride", "RogueAssassin", "2.1.10")]
+    [Info("RogueRustTurretLimitOverride", "RogueAssassin", "2.1.11")]
     [Description("Configures Rust's turret interference ConVars.")]
     public sealed class RogueRustTurretLimitOverride : RogueRustPlugin
     {
@@ -17,8 +17,8 @@ namespace Oxide.Plugins
         private const string DefaultAdminPermission = "roguerustturretlimitoverride.admin";
         private const float VanillaRadius = 40f;
         private const int VanillaMaximum = 12;
-        private const string PluginVersion = "2.1.10";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 10);
+        private const string PluginVersion = "2.1.11";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 11);
         private Configuration _config;
 
         private string AdminPermission { get { return DefaultAdminPermission; } }
@@ -134,9 +134,6 @@ namespace Oxide.Plugins
         private void Init()
         {
             LoadLanguageFiles();
-            LogInformation("Lifecycle",
-            $"{Name} {PluginVersion} initialized. " +
-            $"Config={Name}.json; Data=None; Lang=<language>/RogueRust/RogueRustTurretLimitOverride/messages.json");
         }
 
         private void OnServerInitialized()
@@ -227,8 +224,27 @@ namespace Oxide.Plugins
             return arg == null || arg.Connection == null || arg.Connection.authLevel >= 2;
         }
 
+        // What the server had before this plugin first changed it.
+        private float? _radiusBefore;
+        private int _maximumBefore;
+
+        private void Unload()
+        {
+            if (!_radiusBefore.HasValue) return;
+            ConsoleSystem.Run(ConsoleSystem.Option.Server,
+                "sentry.interferenceradius " + _radiusBefore.Value.ToString(CultureInfo.InvariantCulture));
+            ConsoleSystem.Run(ConsoleSystem.Option.Server,
+                "sentry.maxinterference " + _maximumBefore.ToString(CultureInfo.InvariantCulture));
+        }
+
         private void ApplyTurretSettings()
         {
+            if (!_radiusBefore.HasValue)
+            {
+                _radiusBefore = ConVar.Sentry.interferenceradius;
+                _maximumBefore = (int)ConVar.Sentry.maxinterference;
+            }
+
             float radius = _config.Turret.EnableOverride ? _config.Turret.InterferenceRadius : VanillaRadius;
             int maximum = _config.Turret.EnableOverride ? _config.Turret.MaxInterference : VanillaMaximum;
 
