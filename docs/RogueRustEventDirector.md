@@ -1,6 +1,6 @@
 # RogueRust Event Director
 
-**Version:** `1.5.4`  
+**Version:** `1.5.5`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -26,6 +26,7 @@ Performance-focused world-event scheduling and CH47 crate direction powered by R
 
 ## Recent Changes
 
+- **1.5.5:** The Bradley circle is now purple, so it is not mistaken for an Expert raid base, and a player who joins or respawns now sees the circle colours. Bradley now returns 30 to 60 minutes after it is destroyed, and the game's own respawn is off by default so only this schedule brings it back. An existing config keeps its values; to change it, set Bradley's `Disable Vanilla Spawns` to `true`, the minimum interval to `1800` and the maximum to `3600`. The Cargo Ship default is now 45 to 90 minutes (`2700` and `5400`).
 - **1.5.4:** The Bradley wait now starts when the Launch Site Bradley is destroyed. Before, a new one could arrive within a couple of minutes of a kill, leaving no time to loot.
 - **1.5.2:** The Cargo Ship is pulled in from where the game places it, so its crew and crates are inside the world when it spawns. The change in 1.5.1 had no effect, because the game moved the ship again afterwards.
 - **1.5.1:** The Cargo Ship starts closer in, at 65% of the world size from the middle. It started at the full world size, beyond the edge of the world, so the game destroyed some of its scientists and crates as it arrived.
@@ -105,9 +106,9 @@ Immediately requests the selected managed event. Aliases accepted by the command
 Cargo Plane, Patrol Helicopter, Bradley APC and Cargo Ship use the same base settings. CH47 adds its Drop Director section.
 
 - **Enabled** — default `true`.
-- **Disable Vanilla Spawns** — default `false`.
-- **Minimum Interval Seconds** — default `3600`; minimum `30`.
-- **Maximum Interval Seconds** — default `7200`; normalized to at least the minimum interval.
+- **Disable Vanilla Spawns** — default `true` for Bradley, `false` for the others.
+- **Minimum Interval Seconds** — minimum `30`. Defaults: Bradley and Cargo Plane `1800`, Patrol Helicopter, CH47 and Cargo Ship `2700`.
+- **Maximum Interval Seconds** — normalized to at least the minimum interval. Defaults: Bradley and Cargo Plane `3600`, Patrol Helicopter, CH47 and Cargo Ship `5400`.
 - **Minimum Spawn Count** — default `1`; minimum `1`.
 - **Maximum Spawn Count** — default `1`; normalized to at least the minimum spawn count.
 - **Maximum Concurrent** — default `1`; minimum `1`.
@@ -150,7 +151,7 @@ Cargo ships, patrol helicopters, CH47s and hackable crates create their own map 
 - **Label** — shown when the marker is hovered. Defaults `Bradley APC` and `Airdrop`.
 - **Circle Size (0 = No Circle, Up To 2.5)** — default `0.3`.
 - **Circle Opacity (0 - 1)** — default `0.4`.
-- **Circle Colour (Red Green Blue, Each 0-1)** — red for the Bradley, blue for airdrops.
+- **Circle Colour (Red Green Blue, Each 0-1)** — purple for the Bradley, blue for airdrops.
 
 The Bradley marker follows every Bradley on the map, including ones spawned by other plugins, and is removed when it is destroyed. The airdrop marker is added to drops from this plugin's own cargo planes and is removed when the drop is looted.
 
@@ -174,8 +175,8 @@ The Bradley marker follows every Bradley on the map, including ones spawned by o
   "Cargo Plane": {
     "Enabled": true,
     "Disable Vanilla Spawns": false,
-    "Minimum Interval Seconds": 3600,
-    "Maximum Interval Seconds": 7200,
+    "Minimum Interval Seconds": 1800,
+    "Maximum Interval Seconds": 3600,
     "Minimum Spawn Count": 1,
     "Maximum Spawn Count": 1,
     "Maximum Concurrent": 1
@@ -183,17 +184,17 @@ The Bradley marker follows every Bradley on the map, including ones spawned by o
   "Patrol Helicopter": {
     "Enabled": true,
     "Disable Vanilla Spawns": false,
-    "Minimum Interval Seconds": 3600,
-    "Maximum Interval Seconds": 7200,
+    "Minimum Interval Seconds": 2700,
+    "Maximum Interval Seconds": 5400,
     "Minimum Spawn Count": 1,
     "Maximum Spawn Count": 1,
     "Maximum Concurrent": 1
   },
   "Bradley APC": {
     "Enabled": true,
-    "Disable Vanilla Spawns": false,
-    "Minimum Interval Seconds": 3600,
-    "Maximum Interval Seconds": 7200,
+    "Disable Vanilla Spawns": true,
+    "Minimum Interval Seconds": 1800,
+    "Maximum Interval Seconds": 3600,
     "Minimum Spawn Count": 1,
     "Maximum Spawn Count": 1,
     "Maximum Concurrent": 1
@@ -201,8 +202,8 @@ The Bradley marker follows every Bradley on the map, including ones spawned by o
   "CH47 Chinook": {
     "Enabled": true,
     "Disable Vanilla Spawns": false,
-    "Minimum Interval Seconds": 3600,
-    "Maximum Interval Seconds": 7200,
+    "Minimum Interval Seconds": 2700,
+    "Maximum Interval Seconds": 5400,
     "Minimum Spawn Count": 1,
     "Maximum Spawn Count": 1,
     "Maximum Concurrent": 1,
@@ -223,8 +224,8 @@ The Bradley marker follows every Bradley on the map, including ones spawned by o
   "Cargo Ship": {
     "Enabled": true,
     "Disable Vanilla Spawns": false,
-    "Minimum Interval Seconds": 3600,
-    "Maximum Interval Seconds": 7200,
+    "Minimum Interval Seconds": 2700,
+    "Maximum Interval Seconds": 5400,
     "Minimum Spawn Count": 1,
     "Maximum Spawn Count": 1,
     "Maximum Concurrent": 1

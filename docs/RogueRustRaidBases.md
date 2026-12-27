@@ -2,7 +2,7 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.9.0`  
+**Version:** `1.9.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.94 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.9.1:** On the map, Hard is now a brighter orange and Expert a deep red, so the two are easy to tell apart (an existing config still on the old colours is updated). Every player sees each base's difficulty colour on the map once they wake up: green Easy, yellow Medium, orange Hard, red Expert. A slow loader could miss it before.
 - **1.9.0:** The tool cupboard room is somewhere different in each base, on the ground or any of three floors above it, with equal odds, reached through locked ladder hatches from the ground floor core room. The hatches have to be blown open like the doors, and count towards the explosives put back; raiders then need ladders to climb up. Floor plans can be flipped, and each tier has two new variants (Shack, Lookout, Bunkhouse, Maze, Citadel, Ambush, Labyrinth, Keep). Variants can set their own guard numbers. Saved variant settings are replaced by the new defaults once (the old file is kept as `.1.8.bak`). Needs RogueRust 4.4.94 or newer.
 - **1.8.0:** One line in the console for each base built. `Diagnostic Logging` brings back the loot, size and guard position lines. Needs RogueRust 4.4.92 or newer.
 - **1.7.0:** Scientists guard raid bases: some around the base, and on tougher tiers some inside who appear when the base is first damaged. Needs RogueRust 4.4.91 or newer.

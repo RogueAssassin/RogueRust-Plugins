@@ -10,14 +10,14 @@ using UnityEngine;
 using UnityEngine.AI;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustHeliCrash", "RogueAssassin", "1.1.1")]
+    [Info("RogueRustHeliCrash", "RogueAssassin", "1.1.2")]
     [Description("A malfunctioning patrol helicopter flies in and crashes. The crash site is marked on the map, guarded, and reported until it is looted or expires.")]
     public sealed class RogueRustHeliCrash : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerusthelicrash.admin";
-        private const string PluginVersion = "1.1.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 1);
+        private const string PluginVersion = "1.1.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 1, 2);
 
         private const string HelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
         private const string HackableCratePrefab = "assets/prefabs/deployable/chinooklockedcrate/codelockedhackablecrate.prefab";
@@ -145,7 +145,7 @@ namespace Oxide.Plugins
             [JsonProperty("Show A Coloured Circle On The Map")] public bool Circle = true;
             [JsonProperty("Circle Size (0.05 - 2.5)")] public float CircleSize = 0.4f;
             [JsonProperty("Circle Opacity (0 - 1)")] public float CircleAlpha = 0.45f;
-            [JsonProperty("Circle Colour (Red Green Blue, Each 0-1)")] public string CircleColour = "1 0.3 0.1";
+            [JsonProperty("Circle Colour (Red Green Blue, Each 0-1)")] public string CircleColour = "1 1 1";
         }
 
         private sealed class ReportSettings
@@ -242,6 +242,9 @@ namespace Oxide.Plugins
             if (_config.Marker.Icon == null) _config.Marker.Icon = "Explosion";
             if (_config.Reporting.Prefix == null) _config.Reporting.Prefix = string.Empty;
             if (_config.Reporting.DiscordWebhook == null) _config.Reporting.DiscordWebhook = string.Empty;
+            // A circle still on the old default orange moves to white, so it no longer looks like a Hard raid base.
+            if (_config.Version < new VersionNumber(1, 1, 2) && _config.Marker.CircleColour == "1 0.3 0.1")
+                _config.Marker.CircleColour = "1 1 1";
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
 
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
@@ -781,6 +784,14 @@ namespace Oxide.Plugins
         #endregion
 
         #region Markers and guards
+
+        // A circle's colour is only sent to players who are online at the time, so send it again on wake-up.
+        private void OnPlayerSleepEnded(BasePlayer player)
+        {
+            foreach (BaseEntity marker in _markers)
+                if (marker is MapMarkerGenericRadius circle && !circle.IsDestroyed)
+                    circle.SendUpdate();
+        }
 
         private void SpawnMarkers()
         {

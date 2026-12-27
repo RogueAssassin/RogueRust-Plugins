@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.1")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.9.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 0);
+        private const string PluginVersion = "1.9.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 94);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -350,11 +350,11 @@ namespace Oxide.Plugins
                     OuterDoor = "Metal", MiddleDoor = "Metal", CoreDoor = "Metal", Decoys = 1, Turrets = 1, Traps = 2, CoreBoxes = 3, OuterBoxes = 2, Rolls = 5,
                     Amount = 1.5f, Mix = Mix("Lvl2", 6f, 5f), Cupboard = Stock(3000, 3000, 1000, 10),
                     Reserve = DefaultReserve("Medium"), PrizeTable = "Prize", PrizeChance = 25f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 8f, Refund = 125f },
-                new Tier { Name = "Hard", Weight = 18f, Colour = "#F26B21", Rings = 3, OuterGrade = "Stone", CoreGrade = "Metal",
+                new Tier { Name = "Hard", Weight = 18f, Colour = "#FF9100", Rings = 3, OuterGrade = "Stone", CoreGrade = "Metal",
                     OuterDoor = "Metal", MiddleDoor = "Armoured", CoreDoor = "Armoured", Decoys = 1, Turrets = 2, TurretWeapon = "smg.2", Traps = 3, CoreBoxes = 3,
                     OuterBoxes = 3, Rolls = 6, Amount = 2f, Mix = Mix("Lvl3", 8f, 6f), Cupboard = Stock(5000, 6000, 3000, 40),
                     Reserve = DefaultReserve("Hard"), PrizeTable = "Prize Elite", PrizeChance = 40f, PrizeItems = 1, BoomTable = "Boom", BoomChance = 15f, Refund = 150f },
-                new Tier { Name = "Expert", Weight = 7f, Colour = "#D32F2F", Rings = 3, OuterGrade = "Metal", CoreGrade = "TopTier",
+                new Tier { Name = "Expert", Weight = 7f, Colour = "#8B0000", Rings = 3, OuterGrade = "Metal", CoreGrade = "TopTier",
                     OuterDoor = "Armoured", MiddleDoor = "Armoured", CoreDoor = "Armoured", Decoys = 2, Turrets = 4, TurretWeapon = "rifle.semiauto", TurretAmmo = "ammo.rifle",
                     TurretRounds = 120, Traps = 4, CoreBoxes = 4, OuterBoxes = 4, Rolls = 7, Amount = 3f, Mix = Mix("Lvl4", 10f, 8f),
                     Cupboard = Stock(8000, 10000, 6000, 150),
@@ -533,6 +533,13 @@ namespace Oxide.Plugins
                 try { System.IO.File.Copy(Config.Filename, Config.Filename + ".1.8.bak", true); } catch { }
                 foreach (Tier tier in _config.Tiers) tier.Variants = DefaultVariants(tier.Name);
             }
+            // 1.9.1 sets Hard and Expert further apart on the map. Colours you chose yourself are kept.
+            if (_config.Version < new VersionNumber(1, 9, 1))
+                foreach (Tier tier in _config.Tiers)
+                {
+                    if (tier.Name == "Hard" && tier.Colour == "#F26B21") tier.Colour = "#FF9100";
+                    if (tier.Name == "Expert" && tier.Colour == "#D32F2F") tier.Colour = "#8B0000";
+                }
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
         }
@@ -598,15 +605,13 @@ namespace Oxide.Plugins
             foreach (Base raid in _bases.ToArray()) Despawn(raid, false);
         }
 
-        private void OnPlayerConnected(BasePlayer player)
+        // Circle colours only reach players who are online when they are sent, so send them again once a player
+        // has finished loading and wakes up.
+        private void OnPlayerSleepEnded(BasePlayer player)
         {
-            // Radius markers only reach players who are online when they are sent.
-            timer.Once(10f, () =>
-            {
-                foreach (Base raid in _bases)
-                    foreach (BaseEntity entity in raid.Spawned)
-                        if (entity is MapMarkerGenericRadius circle && !circle.IsDestroyed) circle.SendUpdate();
-            });
+            foreach (Base raid in _bases)
+                foreach (BaseEntity entity in raid.Spawned)
+                    if (entity is MapMarkerGenericRadius circle && !circle.IsDestroyed) circle.SendUpdate();
         }
 
         private void ScheduleNext()

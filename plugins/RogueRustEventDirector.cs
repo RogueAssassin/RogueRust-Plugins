@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.5.4")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.5.5")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.5.4";
+    private const string PluginVersion = "1.5.5";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 4);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 5);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -56,6 +56,8 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         VersionNumber loadedVersion = _config.Version;
         MigrateConfiguration(loadedVersion);
         NormalizeConfiguration();
+        if (loadedVersion < new VersionNumber(1, 5, 5))
+            UpgradeMarkers();
         // The file is updated in place; the save itself is skipped when nothing changed.
         if (loadedVersion != CurrentVersion)
             LogInformation("Configuration", $"Configuration updated from {loadedVersion} to {CurrentVersion}; existing settings were kept and new ones added with their defaults.");
@@ -72,6 +74,13 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
                 LogInformation("Data", "Migrated EventDirector schedule state to RogueRust/RogueRustEventDirector/schedule.json.");
             }
         }
+    }
+
+    // A Bradley circle still on the old default red moves to purple, so it no longer looks like an Expert raid base.
+    private void UpgradeMarkers()
+    {
+        if (_config.Markers.Bradley.CircleColour == "1 0.2 0.1")
+            _config.Markers.Bradley.CircleColour = "0.61 0.15 0.69";
     }
 
     private void OnServerInitialized()
@@ -899,6 +908,14 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         _markers.Clear();
     }
 
+    // A circle's colour is only sent to players who are online at the time, so send it again on wake-up.
+    private void OnPlayerSleepEnded(BasePlayer player)
+    {
+        foreach (TrackedMarker marker in _markers)
+            if (marker.Circle != null && !marker.Circle.IsDestroyed)
+                marker.Circle.SendUpdate();
+    }
+
     private static Color ParseColour(string value)
     {
         string[] parts = (value ?? string.Empty).Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1514,7 +1531,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     public sealed class MarkerConfiguration
     {
         [JsonProperty("Bradley APC")]
-        public MarkerSettings Bradley = new() { Label = "Bradley APC", CircleColour = "1 0.2 0.1" };
+        public MarkerSettings Bradley = new() { Label = "Bradley APC", CircleColour = "0.61 0.15 0.69" };
 
         [JsonProperty("Managed Airdrop")]
         public MarkerSettings Airdrop = new() { Label = "Airdrop", CircleColour = "0.2 0.7 1" };
@@ -1618,8 +1635,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         {
             return new EventSettings
             {
-                MinimumIntervalSeconds = 3600,
-                MaximumIntervalSeconds = 7200
+                DisableVanillaSpawns = true,
+                MinimumIntervalSeconds = 1800,
+                MaximumIntervalSeconds = 3600
             };
         }
 
@@ -1627,8 +1645,8 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         {
             return new EventSettings
             {
-                MinimumIntervalSeconds = 3600,
-                MaximumIntervalSeconds = 7200
+                MinimumIntervalSeconds = 2700,
+                MaximumIntervalSeconds = 5400
             };
         }
     }

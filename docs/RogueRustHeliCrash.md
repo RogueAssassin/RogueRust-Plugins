@@ -2,7 +2,7 @@
 
 > A malfunctioning patrol helicopter flies in and crashes. The crash site is marked on the map, guarded, and reported until it is looted or expires.
 
-**Version:** `1.1.1`  
+**Version:** `1.1.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.1.2:** The map circle is now white, so it is not mistaken for a Hard raid base, and players who join or respawn see its colour. An existing config still on the old orange moves to white.
 - **1.1.0:** Each guard is picked at random from a weighted list, by default the game's newer scientists: rifle, shotgun and heavy. A guard prefab you had set yourself is kept as the only entry.
 
 - **1.0.9:** Crash crates no longer leave stale entries behind. The crates the crashed helicopter drops are kept out of the save, but the plugin did that by clearing a field after the crates had spawned, so when the crates were removed the game logged `Entity is NULL but is still in saveList ... heli_crate` once per crate on every save until the next restart. The game's own `EnableSaving(false)` is used now, which takes the crate out of the save list properly. Nothing else changes; the event still does not survive a restart.
@@ -120,7 +121,7 @@ Guards are placed only where the game's navigation mesh reaches, so a wreck on r
 | Show A Coloured Circle On The Map | `true` |
 | Circle Size (0.05 - 2.5) | `0.4` |
 | Circle Opacity (0 - 1) | `0.45` |
-| Circle Colour (Red Green Blue, Each 0-1) | `1 0.3 0.1` |
+| Circle Colour (Red Green Blue, Each 0-1) | `1 1 1` |
 
 Rust's in-game map can only draw the marker types built into the client, so a server cannot place a custom image on it. The wreck therefore uses the closest native markers, and the custom crash icon appears in the on-screen alert.
 
