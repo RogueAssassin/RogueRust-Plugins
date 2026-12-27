@@ -11,12 +11,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustDiscordFeed", "RogueAssassin", "1.0.0")]
+    [Info("RogueRustDiscordFeed", "RogueAssassin", "1.0.1")]
     [Description("Posts server events, such as raid bases, heli crashes and Bradley kills, to Discord through webhooks.")]
     public sealed class RogueRustDiscordFeed : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private const string PluginVersion = "1.0.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 1);
         private const string AdminPermission = "roguerustdiscordfeed.admin";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermissionDeclaration = AdminPermission;
 
@@ -56,6 +56,8 @@ namespace Oxide.Plugins
         private sealed class EventSettings
         {
             [JsonProperty("Enabled")] public bool Enabled = true;
+            // Null only in a configuration from before 1.0.1, which gets the default icon; empty means no icon.
+            [JsonProperty("Icon (Emoji Or Discord Emoji Code, Empty = None)")] public string Icon;
             [JsonProperty("Webhook URL For This Event (Empty = Use The Main One)")] public string Webhook = string.Empty;
             [JsonProperty("Colour (Hex)")] public string Colour = "#607D8B";
         }
@@ -64,15 +66,15 @@ namespace Oxide.Plugins
         {
             return new Dictionary<string, EventSettings>
             {
-                { ServerOnline, new EventSettings { Colour = "#4CAF50" } },
-                { RaidSpawned, new EventSettings { Colour = "#FF9100" } },
-                { RaidLooted, new EventSettings { Colour = "#795548" } },
-                { HeliInbound, new EventSettings { Colour = "#90A4AE" } },
-                { HeliCrashed, new EventSettings { Colour = "#ECEFF1" } },
-                { CargoShipArrived, new EventSettings { Colour = "#009688" } },
-                { Airdrop, new EventSettings { Colour = "#33B2FF" } },
-                { BradleyDestroyed, new EventSettings { Colour = "#9C27B0" } },
-                { PatrolDestroyed, new EventSettings { Colour = "#D32F2F" } }
+                { ServerOnline, new EventSettings { Icon = "\u2705", Colour = "#4CAF50" } },
+                { RaidSpawned, new EventSettings { Icon = "\U0001F3F0", Colour = "#FF9100" } },
+                { RaidLooted, new EventSettings { Icon = "\U0001F4B0", Colour = "#795548" } },
+                { HeliInbound, new EventSettings { Icon = "\U0001F525", Colour = "#90A4AE" } },
+                { HeliCrashed, new EventSettings { Icon = "\U0001F525", Colour = "#ECEFF1" } },
+                { CargoShipArrived, new EventSettings { Icon = "\U0001F6A2", Colour = "#009688" } },
+                { Airdrop, new EventSettings { Icon = "\U0001F4E6", Colour = "#33B2FF" } },
+                { BradleyDestroyed, new EventSettings { Icon = "\U0001F6E1\uFE0F", Colour = "#9C27B0" } },
+                { PatrolDestroyed, new EventSettings { Icon = "\U0001F681", Colour = "#D32F2F" } }
             };
         }
 
@@ -102,6 +104,7 @@ namespace Oxide.Plugins
             {
                 EventSettings existing;
                 if (!_config.Events.TryGetValue(pair.Key, out existing) || existing == null) _config.Events[pair.Key] = pair.Value;
+                else if (existing.Icon == null) existing.Icon = pair.Value.Icon;
             }
             _config.CollectSeconds = Mathf.Clamp(_config.CollectSeconds, 1f, 300f);
 
@@ -251,8 +254,13 @@ namespace Oxide.Plugins
                 timer.Once(_config.CollectSeconds, () => Flush(url));
             }
             if (embeds.Count >= MaximumQueued) return false;
-            embeds.Add(new RogueDiscordEmbed { Description = text, Color = Colour(settings.Colour) });
+            embeds.Add(new RogueDiscordEmbed { Description = WithIcon(settings, text), Color = Colour(settings.Colour) });
             return true;
+        }
+
+        private static string WithIcon(EventSettings settings, string text)
+        {
+            return string.IsNullOrWhiteSpace(settings.Icon) ? text : settings.Icon.Trim() + " " + text;
         }
 
         private static int Colour(string hex)
@@ -276,9 +284,11 @@ namespace Oxide.Plugins
 
         private void Send(string url, List<RogueDiscordEmbed> embeds)
         {
+            // An event's own webhook keeps the name and picture it was given in Discord.
+            bool main = string.Equals(url, (_config.Webhook ?? string.Empty).Trim(), StringComparison.Ordinal);
             RogueDiscordWebhook message = new RogueDiscordWebhook
             {
-                Username = string.IsNullOrWhiteSpace(_config.Username) ? null : _config.Username,
+                Username = !main || string.IsNullOrWhiteSpace(_config.Username) ? null : _config.Username,
                 Embeds = embeds
             };
             Rogue.Discord.SendAsync(url, message, Name).ContinueWith(task =>
@@ -318,7 +328,12 @@ namespace Oxide.Plugins
             {
                 if (urls.Length == 0) return RogueCommandResult.Fail("No webhook URL is set.");
                 foreach (string url in urls)
-                    Send(url, new List<RogueDiscordEmbed> { new RogueDiscordEmbed { Description = Text("Test"), Color = 0x607D8B } });
+                {
+                    // Lists what posts there, so a URL pasted against the wrong event shows up.
+                    string carried = string.Join("\n", _config.Events.Where(pair => pair.Value.Enabled && WebhookFor(pair.Value) == url)
+                        .Select(pair => WithIcon(pair.Value, pair.Key)).ToArray());
+                    Send(url, new List<RogueDiscordEmbed> { new RogueDiscordEmbed { Description = Text("Test") + "\n" + carried, Color = 0x607D8B } });
+                }
                 return RogueCommandResult.Ok("Test sent to " + urls.Length + " webhook(s). Check Discord; a failure is written to the server log.");
             }
 

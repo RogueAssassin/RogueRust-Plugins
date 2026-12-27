@@ -2,7 +2,7 @@
 
 > Posts what is happening on your server to a Discord channel.
 
-**Version:** `1.0.0`  
+**Version:** `1.0.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.95 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.0.1:** Each event has its own icon. An event with its own webhook uses that webhook's name and picture, and the test message lists which events each webhook carries.
 - **1.0.0:** First release.
 
 ## Features
@@ -39,6 +40,12 @@ Messages go one way, from the server to Discord, through a channel webhook. No b
 
 Anyone who has the URL can post in your channel. Keep it out of chat, screenshots and source control. If it gets out, delete the webhook in Discord and make a new one.
 
+## Icons and separate webhooks
+
+Each event has an `Icon` shown before its message. It takes an ordinary emoji, or the code of an emoji uploaded to your server: send `\:name:` in Discord to see the code, such as `<:rr_airdrop:123456789>`. Leave it empty for no icon.
+
+To give an event its own sender, create another webhook in Discord, set its name and picture there, and paste its URL into that event's `Webhook URL For This Event`. The webhooks can all post to the same channel. Events left empty use the main webhook and the `Name Shown On Messages` setting.
+
 If RogueRustHeliCrash also has its own `Discord Webhook URL` set, leave that empty to avoid two messages for one crash.
 
 ## Configuration
@@ -49,7 +56,7 @@ If RogueRustHeliCrash also has its own `Discord Webhook URL` set, leave that emp
 | Name Shown On Messages | RogueRust | The sender name in Discord |
 | Show The Map Grid Square | true | Turn off to keep locations secret |
 | Seconds To Collect Events Into One Message | 5 | From 1 to 300 |
-| Events | all on | For each event: on or off, its own webhook URL if it should go to another channel, and its colour |
+| Events | all on | For each event: on or off, its icon, its own webhook URL if wanted, and its colour |
 
 ## Permissions and commands
 
