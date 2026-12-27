@@ -9,14 +9,14 @@ using Oxide.Ext.RogueRust.SDK;
 using Oxide.Game.Rust.Cui;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.4.2")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.5.0")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.4.2";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 2);
+        private const string PluginVersion = "1.5.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 0);
 
         // The panel is three documents so that only the part that changed is resent:
         // the shell is drawn once when the panel opens, the navigation on a tab change,
@@ -36,6 +36,7 @@ namespace Oxide.Plugins
         private const int TabAdmin = 2;
         private const int TabFeatures = 3;
         private const int MaximumInfoLines = 16;
+        private const int MaximumLinks = 3;
 
         private Configuration _config;
         private readonly Dictionary<ulong, ViewState> _views = new Dictionary<ulong, ViewState>();
@@ -62,6 +63,9 @@ namespace Oxide.Plugins
             [JsonProperty("Information Lines (start a line with # for a heading)", Order = 20)]
             public List<string> InfoLines = DefaultInfoLines();
 
+            [JsonProperty("Links (shown at the bottom of the Information tab; an empty address hides one)", Order = 22)]
+            public List<LinkEntry> Links = DefaultLinks();
+
             [JsonProperty("Server Features (shown on the Features tab)", Order = 25)]
             public List<FeatureEntry> Features = DefaultFeatures();
 
@@ -70,6 +74,20 @@ namespace Oxide.Plugins
 
             [JsonProperty("Version (DO NOT CHANGE)", Order = int.MaxValue)]
             public VersionNumber Version = CurrentVersion;
+        }
+
+        private sealed class LinkEntry
+        {
+            [JsonProperty("Name")]
+            public string Name = string.Empty;
+
+            [JsonProperty("Address")]
+            public string Address = string.Empty;
+        }
+
+        private static List<LinkEntry> DefaultLinks()
+        {
+            return new List<LinkEntry> { new LinkEntry { Name = "Discord" } };
         }
 
         private sealed class GeneralSettings
@@ -419,6 +437,7 @@ namespace Oxide.Plugins
             _config.GameTip.DisplaySeconds = Math.Max(2f, Math.Min(_config.GameTip.DisplaySeconds, 60f));
             _config.GameTip.RepeatMinutes = Math.Max(0f, _config.GameTip.RepeatMinutes);
             if (_config.InfoLines == null) _config.InfoLines = DefaultInfoLines();
+            if (_config.Links == null) _config.Links = DefaultLinks();
             if (_config.Commands == null) _config.Commands = DefaultCommands();
             if (_config.Features == null) _config.Features = DefaultFeatures();
             _config.General.CommandsPerPage = Math.Max(4, Math.Min(_config.General.CommandsPerPage, 14));
@@ -948,7 +967,11 @@ namespace Oxide.Plugins
             ThemeSettings theme = _config.Theme;
             const float top = 0.87f;
             const float lineHeight = 0.052f;
-            int count = Math.Min(_config.InfoLines.Count, MaximumInfoLines);
+            List<LinkEntry> links = _config.Links
+                .FindAll(link => link != null && !string.IsNullOrWhiteSpace(link.Address));
+            // The links take the room of the last line.
+            int count = Math.Min(_config.InfoLines.Count, links.Count > 0 ? MaximumInfoLines - 1 : MaximumInfoLines);
+            RenderLinks(ui, player, links);
             for (int i = 0; i < count; i++)
             {
                 string line = _config.InfoLines[i] ?? string.Empty;
@@ -959,6 +982,23 @@ namespace Oxide.Plugins
                 float y = top - i * lineHeight;
                 ui.Label("rrsi.info." + i, UiContent, Rect(0.03f, y - lineHeight, 0.97f, y), text,
                     heading ? 14 : 12, heading ? theme.Accent : theme.Text, "MiddleLeft");
+            }
+        }
+
+        // The game cannot open a web page, so each address sits in a box the player can copy it from.
+        private void RenderLinks(RogueUiDocument ui, BasePlayer player, List<LinkEntry> links)
+        {
+            ThemeSettings theme = _config.Theme;
+            int count = Math.Min(links.Count, MaximumLinks);
+            for (int i = 0; i < count; i++)
+            {
+                float width = 0.94f / count;
+                float left = 0.03f + i * width;
+                float split = left + width * 0.22f;
+                string box = "rrsi.link." + i;
+                ui.Label(box + ".name", UiContent, Rect(left, 0.015f, split, 0.08f), Format(links[i].Name, player), 12, theme.Accent, "MiddleLeft");
+                ui.Panel(box, UiContent, Rect(split, 0.015f, left + width - 0.01f, 0.08f), theme.SurfaceAlt)
+                  .Input(box + ".address", box, Rect(0.03f, 0f, 0.97f, 1f), links[i].Address.Trim(), string.Empty, 12, theme.Text, 128);
             }
         }
 

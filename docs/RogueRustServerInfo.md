@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.4.2`  
+**Version:** `1.5.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.5.0:** Adds links, such as a Discord invite, to the Information tab for players to copy.
 - **1.4.1:** Follows the recycler plugin's new name, RogueRustDeployableItems.
 - **1.4.0:** Adds Locker to the Features tab, and `/locker`, `/autolock`, `/autoclose` and `/teamaccess` to the command list. The Features tab and both command lists are now sorted A to Z (commands by name, features by title).
 - **1.3.0:** Adds Raid Bases to the Features tab and `/raidbase` to the command list.
@@ -77,6 +78,16 @@ Configuration file: `config/RogueRustServerInfo.json`
 ### Theme
 
 Window, header, navigation, body, footer, surface, accent, brand, danger and text colours in Rust CUI format (`red green blue alpha`, each 0–1), plus the world dimming behind the panel. The defaults match the RogueRust administration menu.
+
+### Links
+
+Up to three links, each with a `Name` and an `Address`, shown at the bottom of the Information tab. The game cannot open a web page, so players copy the address from its box. An entry with an empty address is hidden. A `Discord` entry is ready to fill in:
+
+```json
+"Links (shown at the bottom of the Information tab; an empty address hides one)": [
+  { "Name": "Discord", "Address": "discord.example.com" }
+]
+```
 
 ### Information Lines
 

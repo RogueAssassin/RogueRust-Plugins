@@ -11,12 +11,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustDiscordFeed", "RogueAssassin", "1.0.1")]
+    [Info("RogueRustDiscordFeed", "RogueAssassin", "1.0.2")]
     [Description("Posts server events, such as raid bases, heli crashes and Bradley kills, to Discord through webhooks.")]
     public sealed class RogueRustDiscordFeed : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 1);
+        private const string PluginVersion = "1.0.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 2);
         private const string AdminPermission = "roguerustdiscordfeed.admin";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermissionDeclaration = AdminPermission;
 
@@ -126,7 +126,7 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Server.Online"] = "The server is online.",
-                ["Raid.Spawned"] = "A {0} raid base has appeared{1}.",
+                ["Raid.Appeared"] = "{2} {0} raid base has appeared{1}.",
                 ["Raid.Looted"] = "The {0} raid base{1} has been looted.",
                 ["Heli.Inbound"] = "A damaged helicopter is on its way to crash.",
                 ["Heli.Crashed"] = "A helicopter has crashed{0}.",
@@ -181,7 +181,12 @@ namespace Oxide.Plugins
 
         private void OnRogueRaidBaseSpawned(string tier, Vector3 position)
         {
-            Post(RaidSpawned, Text("Raid.Spawned", Safe(tier), At(position)));
+            Post(RaidSpawned, Text("Raid.Appeared", Safe(tier), At(position), Article(tier)));
+        }
+
+        private static string Article(string word)
+        {
+            return !string.IsNullOrEmpty(word) && "AEIOUaeiou".IndexOf(word[0]) >= 0 ? "An" : "A";
         }
 
         private void OnRogueRaidBaseLooted(string tier, Vector3 position)

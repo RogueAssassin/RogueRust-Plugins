@@ -182,6 +182,7 @@ $homeBody = @"
   <img class="logo" src="assets/logo.svg" alt="" width="68" height="68">
   <h1>Plugins for Rust servers</h1>
   <p>$($plugins.Count) plugins for Oxide and Carbon. Each is one <code>.cs</code> file with its own documentation page, and all of them run on the RogueRust extension DLL.</p>
+  <p>See them running on <strong>[AU] RogueRust | 10x Gather | 1000x Stacks | Monthly Wipe</strong>.</p>
   <label class="search">
     <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
     <input id="filter" type="search" placeholder="Search plugins: heli, skins, lock" aria-label="Search plugins">

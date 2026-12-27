@@ -2,7 +2,7 @@
 
 > Posts what is happening on your server to a Discord channel.
 
-**Version:** `1.0.1`  
+**Version:** `1.0.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.95 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.0.2:** Says "An Easy raid base" and "An Expert raid base".
 - **1.0.1:** Each event has its own icon. An event with its own webhook uses that webhook's name and picture, and the test message lists which events each webhook carries.
 - **1.0.0:** First release.
 

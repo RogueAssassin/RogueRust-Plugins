@@ -2,6 +2,8 @@
 
 A maintained collection of **Rust server plugins** from **RogueRust, created by RogueAssassin**, designed around **Oxide and Carbon compatibility** with shared RogueRust services where applicable.
 
+**Running live on:** [AU] RogueRust \| 10x Gather \| 1000x Stacks \| Monthly Wipe
+
 **Website:** [plugins.roguegaming.com.au](https://plugins.roguegaming.com.au) — the catalogue, documentation and downloads in one place.
 
 **Current plugins require RogueRust 4.4.75 or newer (4.4.94 recommended).** They declare a default level for each permission, which older DLLs do not understand, so they will not compile against them. HeliLeashControl has no permissions and still runs on 4.4.69 or newer. BuildingManager 1.2.5 or newer requires 4.4.83. DeployableItems requires 4.4.83, or 4.4.87 for the Test Generator. RaidBases requires 4.4.94. Locker requires 4.4.85. GridPower 2.1.0 and RandoSpawns 2.1.10 require 4.4.86.
@@ -23,7 +25,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustDayNightScheduler](docs/RogueRustDayNightScheduler.md)** | `3.1.9` | Day/night duration scheduling and protected time controls. | [Source](plugins/RogueRustDayNightScheduler.cs) |
 | **[RogueRustDeathNotes](docs/RogueRustDeathNotes.md)** | `2.5.11` | Death notification engine with native GUI output and player controls. | [Source](plugins/RogueRustDeathNotes.cs) |
 | **[RogueRustDeployableItems](docs/RogueRustDeployableItems.md)** | `1.3.3` | Recyclers and Test Generators players buy from merchants and place in their base. | [Source](plugins/RogueRustDeployableItems.cs) |
-| **[RogueRustDiscordFeed](docs/RogueRustDiscordFeed.md)** | `1.0.1` | Posts server events, such as raid bases, heli crashes and Bradley kills, to Discord. | [Source](plugins/RogueRustDiscordFeed.cs) |
+| **[RogueRustDiscordFeed](docs/RogueRustDiscordFeed.md)** | `1.0.2` | Posts server events, such as raid bases, heli crashes and Bradley kills, to Discord. | [Source](plugins/RogueRustDiscordFeed.cs) |
 | **[RogueRustEventDirector](docs/RogueRustEventDirector.md)** | `1.5.5` | Managed Rust world-event scheduling with vanilla-spawn suppression (including Bradley), dry-land airdrop and crate placement, Bradley and airdrop map markers, startup staggering, randomized GameTips and CH47 crate direction. | [Source](plugins/RogueRustEventDirector.cs) |
 | **[RogueRustFuelStackOptimizer](docs/RogueRustFuelStackOptimizer.md)** | `2.1.10` | Optimises dedicated Rust fuel containers through cached discovery. | [Source](plugins/RogueRustFuelStackOptimizer.cs) |
 | **[RogueRustFurnaceSplitter](docs/RogueRustFurnaceSplitter.md)** | `2.1.11` | Furnace splitting, fuel management, ETA and responsive UI. | [Source](plugins/RogueRustFurnaceSplitter.cs) |
@@ -34,7 +36,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustRaidBases](docs/RogueRustRaidBases.md)** | `1.9.2` | Tiered raid bases in twenty layouts, with hidden variants, multi-level and terraced builds, locked doors, turrets and weighted loot. | [Source](plugins/RogueRustRaidBases.cs) |
 | **[RogueRustRandoSpawns](docs/RogueRustRandoSpawns.md)** | `2.1.11` | Random respawns with biome weighting and topology/zone protection. | [Source](plugins/RogueRustRandoSpawns.cs) |
 | **[RogueRustRemovalTool](docs/RogueRustRemovalTool.md)** | `2.0.9` | RogueRust-native building and deployable removal tool. | [Source](plugins/RogueRustRemovalTool.cs) |
-| **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.4.2` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
+| **[RogueRustServerInfo](docs/RogueRustServerInfo.md)** | `1.5.0` | In-game server information and command reference panel that lists the commands each player can use. | [Source](plugins/RogueRustServerInfo.cs) |
 | **[RogueRustLocker](docs/RogueRustLocker.md)** | `1.5.0` | Auto lock, auto close, helicopter code locks and team or clan access for locks and tool cupboards, with a settings panel. | [Source](plugins/RogueRustLocker.cs) |
 | **[RogueRustServerRestarter](docs/RogueRustServerRestarter.md)** | `2.1.9` | Safe scheduled restarts with chat/game-tip/GUI warnings. | [Source](plugins/RogueRustServerRestarter.cs) |
 | **[RogueRustSkins](docs/RogueRustSkins.md)** | `2.3.13` | Performance-first native Rust skin browser. | [Source](plugins/RogueRustSkins.cs) |
