@@ -25,6 +25,7 @@ The collection has a source-verification and documentation release gate. See [RE
 - [RogueRustDayNightScheduler](RogueRustDayNightScheduler.md)
 - [RogueRustDeathNotes](RogueRustDeathNotes.md)
 - [RogueRustDeployableItems](RogueRustDeployableItems.md)
+- [RogueRustDiscordFeed](RogueRustDiscordFeed.md)
 - [RogueRustEventDirector](RogueRustEventDirector.md)
 - [RogueRustFuelStackOptimizer](RogueRustFuelStackOptimizer.md)
 - [RogueRustFurnaceSplitter](RogueRustFurnaceSplitter.md)

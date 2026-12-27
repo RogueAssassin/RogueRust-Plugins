@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.1")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.2")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.9.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 1);
+        private const string PluginVersion = "1.9.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 94);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -632,6 +632,7 @@ namespace Oxide.Plugins
                     raid.Looted = true;
                     raid.Expires = raid.HardExpires = now + _config.Schedule.LootedMinutes * 60f;
                     Announce("Announce.Looted", raid.Tier.Name, GridReference(raid.Position));
+                    Interface.CallHook("OnRogueRaidBaseLooted", raid.Tier.Name, raid.Position);
                 }
                 if (now < raid.Expires) continue;
                 // Do not pull a base out from under the people raiding it.
@@ -964,6 +965,7 @@ namespace Oxide.Plugins
             if (_config.General.Markers) AddMarkers(raid);
             string grid = GridReference(raid.Position);
             Announce("Announce.Spawned", raid.Tier.Name, grid);
+            Interface.CallHook("OnRogueRaidBaseSpawned", raid.Tier.Name, raid.Position);
             Diagnostic("Loot", raid.Tier.Name + " base #" + raid.Id + ": " + raid.Doors.Count + " door(s) to breach, about " + Mathf.Round(raid.BreachSulfur) +
                 " sulfur of explosives, " + Mathf.Round(raid.RefundSulfur) + " sulfur put back (" + raid.Tier.Refund + "%), " + raid.ItemsStart + " items in all.");
             Diagnostic("Spawn", "Built " + raid.Tier.Name + " base #" + raid.Id + " (" + raid.Variant + ", " + raid.Shape + ") at " + grid + " (" + raid.Spawned.Count + " entities" + (build.Buried > 0 ? ", " + build.Buried + " BELOW THE GROUND" : string.Empty) + ").");
