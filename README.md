@@ -21,7 +21,7 @@ The repository is framework-neutral: documentation describes plugin behaviour an
 | **[RogueRustBlueprintManager](docs/RogueRustBlueprintManager.md)** | `2.1.10` | Blueprint management with legacy permission/config compatibility. | [Source](plugins/RogueRustBlueprintManager.cs) |
 | **[RogueRustBuildingManager](docs/RogueRustBuildingManager.md)** | `1.2.8` | Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them. | [Source](plugins/RogueRustBuildingManager.cs) |
 | **[RogueRustCraftingController](docs/RogueRustCraftingController.md)** | `2.1.9` | Crafting control with RogueRust integration. | [Source](plugins/RogueRustCraftingController.cs) |
-| **[RogueRustCustomPlayerMessages](docs/RogueRustCustomPlayerMessages.md)** | `3.1.11` | Custom connect/disconnect messages and player-list commands. | [Source](plugins/RogueRustCustomPlayerMessages.cs) |
+| **[RogueRustCustomPlayerMessages](docs/RogueRustCustomPlayerMessages.md)** | `3.1.12` | Custom connect/disconnect messages and player-list commands. | [Source](plugins/RogueRustCustomPlayerMessages.cs) |
 | **[RogueRustDayNightScheduler](docs/RogueRustDayNightScheduler.md)** | `3.1.9` | Day/night duration scheduling and protected time controls. | [Source](plugins/RogueRustDayNightScheduler.cs) |
 | **[RogueRustDeathNotes](docs/RogueRustDeathNotes.md)** | `2.5.12` | Death notification engine with native GUI output and player controls. | [Source](plugins/RogueRustDeathNotes.cs) |
 | **[RogueRustDeployableItems](docs/RogueRustDeployableItems.md)** | `1.3.3` | Recyclers and Test Generators players buy from merchants and place in their base. | [Source](plugins/RogueRustDeployableItems.cs) |

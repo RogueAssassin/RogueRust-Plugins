@@ -11,7 +11,7 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.11")]
+    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.12")]
     [Description("Custom connect/disconnect messages and public player-list commands powered by RogueRust.")]
     public sealed class RogueRustCustomPlayerMessages : RogueRustPlugin
     {
@@ -27,9 +27,9 @@ namespace Oxide.Plugins
         private const string DefaultLanguage = "en";
         private const string DefaultCountryLookupUrl = "http://ip-api.com/json/{0}?fields=status,message,country,countryCode";
 
-        private const string PluginVersion = "3.1.11";
+        private const string PluginVersion = "3.1.12";
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 11);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 12);
 
         private Configuration _config;
         private CountryCacheStore _cacheStore;
@@ -405,9 +405,11 @@ namespace Oxide.Plugins
                     }
                 };
 
-                RogueHttpResponse response;
+                // Only the part that runs on the server thread is timed, not the wait for the web service.
+                System.Threading.Tasks.Task<RogueHttpResponse> pending;
                 using (Measure("CustomPlayerMessages", "CountryLookup"))
-                    response = await Rogue.Http.SendAsync(request);
+                    pending = Rogue.Http.SendAsync(request);
+                RogueHttpResponse response = await pending;
 
                 if (_isUnloading)
                     return;
