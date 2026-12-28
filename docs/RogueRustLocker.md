@@ -2,7 +2,7 @@
 
 > Auto lock, auto close and team or clan access for locks and tool cupboards, with a settings panel.
 
-**Version:** `1.5.1`  
+**Version:** `1.5.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.85 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.5.2:** Lighter on busy servers. Events that arrive together (joins after a restart, team changes, a base full of locks) now share one pass instead of starting one each, and that pass only redoes the locks and cupboards of the players involved. The regular full check is unchanged.
 - **1.5.1:** Auto lock and helicopter locks work with every code lock, including the Cobalt Codelock and Flight Control Codelock. The lock you are holding is used first, then one from your hotbar or inventory, and the same version and skin is fitted and given back.
 - **1.5.0:** Code locks can be fitted to minicopters, scrap helicopters and attack helicopters. They are saved over restarts. New command `/helilock` and new settings under `Helicopter Locks`.
 - **1.4.1:** The regular check of guest lists asks the team and clan question once per owner and player instead of once per lock, so it stays light on servers with thousands of code locks.

@@ -2,7 +2,7 @@
 
 > RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.
 
-**Version:** `2.1.11`  
+**Version:** `2.1.12`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.86 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **2.1.12:** New spawn points made during play (when a biome runs short) are made a little each server tick instead of all at once, and the old points stay in use until the new set is ready. This happens at most once every ten minutes. `/randospawns.regenerate` still does it all at once.
 - **2.1.10:** The saved spawn points are now tied to the map version, not just the seed and size. A server that keeps one seed across Rust updates used to reuse spawn points chosen for last month's map. Needs RogueRust 4.4.86, which provides the map version. A cache saved by an older version is regenerated once.
 - **2.1.9:** Unloading or reloading the plugin no longer rewrites the spawn cache when nothing changed. The cache is saved on unload only if spawn points were pruned or a save was still pending, so a reload or shutdown skips that work (the unload took about 130 ms on a test server before this change).
 - **2.1.8:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerustrandospawns.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.

@@ -7,12 +7,12 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBackpackAmmo", "RogueAssassin", "1.0.0")]
+    [Info("RogueRustBackpackAmmo", "RogueAssassin", "1.0.1")]
     [Description("Moves ammo from the worn backpack into the inventory when the held weapon runs out.")]
     public sealed class RogueRustBackpackAmmo : RogueRustPlugin
     {
-        private const string PluginVersion = "1.0.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 0);
+        private const string PluginVersion = "1.0.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 0, 1);
         private const string PlayerDataKey = "RogueRustBackpackAmmo/player-options";
         private const string UsePermission = "roguerustbackpackammo.use";
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermissionDeclaration = UsePermission;
@@ -82,7 +82,7 @@ namespace Oxide.Plugins
             if (choice == "on" || choice == "off")
             {
                 bool changed = choice == "on" ? _data.TurnedOff.Remove(player.userID) : _data.TurnedOff.Add(player.userID);
-                if (changed) SaveData(PlayerDataKey, _data);
+                if (changed) SaveDataInBackground(PlayerDataKey, _data);
             }
             else if (choice != "status") return RogueCommandResult.Fail("Use /backpackammo on or /backpackammo off.");
 

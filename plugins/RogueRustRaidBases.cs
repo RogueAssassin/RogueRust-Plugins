@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.2")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.3")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.9.2";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 2);
+        private const string PluginVersion = "1.9.3";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 3);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 94);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -690,22 +690,91 @@ namespace Oxide.Plugins
 
         #region Building
 
-        // Chooses a variant, a size, a floor plan and a place (or uses the one given) and builds there. Returns why it could not, or null.
-        private string Spawn(Tier tier, Vector3? where, string layout = null, Variant wanted = null)
+        // Looking for a site can take thousands of surveys on a built-up map, so only this much of each tick goes on it.
+        private const int SearchMilliseconds = 2;
+        private bool _searching;
+        private int _searchGeneration;
+
+        // Chooses a variant, a size, a floor plan and a place (or uses the one given) and builds there. Returns why it could
+        // not when that is known at once, or null. A search that takes longer than one tick reports failure to "failed".
+        private string Spawn(Tier tier, Vector3? where, string layout = null, Variant wanted = null, Action<string> failed = null)
         {
-            if (_bases.Any(other => !other.Built)) return "Another base is still being built.";
+            if (_searching || _bases.Any(other => !other.Built)) return "Another base is still being built.";
             Variant variant = wanted ?? PickVariant(tier);
             Tier resolved = Resolve(tier, variant);
 
-            StructureSite site;
-            StructurePlan plan;
-            string problem;
-            if (!Choose(tier, resolved, variant, where, layout, out site, out plan, out problem))
+            _searching = true;
+            bool first = true;
+            string immediate = null;
+            IEnumerator<bool> search = Search(tier, resolved, variant, where, layout, message =>
             {
-                LogWarning("Spawn", "No place for a " + tier.Name + " base: " + problem);
-                return "No clear place was found (" + problem + ").";
-            }
+                if (first) immediate = message;
+                else failed?.Invoke(message);
+            });
+            Advance(search, _searchGeneration);
+            first = false;
+            return immediate;
+        }
 
+        private void Advance(IEnumerator<bool> search, int generation)
+        {
+            if (_unloading || generation != _searchGeneration) return;
+            bool more = false;
+            try { more = search.MoveNext(); }
+            catch (Exception exception) { LogError("Spawn", "Spawning a raid base failed.", exception); }
+            if (more) NextTick(() => Advance(search, generation));
+            else _searching = false;
+        }
+
+        // A big base needs a lot of ground. When there is none, or the ground will not take the shape, a smaller one is tried.
+        // Each "yield" hands the tick back to the server.
+        private IEnumerator<bool> Search(Tier tier, Tier resolved, Variant variant, Vector3? where, string layout, Action<string> failed)
+        {
+            long budget = System.Diagnostics.Stopwatch.Frequency * SearchMilliseconds / 1000;
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            string problem = "nowhere suits";
+            for (int reach = PickReach(tier, variant); reach >= 1; reach--)
+            {
+                for (int attempt = 0; attempt < (where.HasValue ? 1 : 6); attempt++)
+                {
+                    StructureSite site = null;
+                    if (where.HasValue) site = SiteAt(where.Value, reach);
+                    else
+                    {
+                        // One survey per call, so the search can stop between any two of them.
+                        StructureSiteRequest wantedSite = SiteRequest(reach);
+                        int surveys = wantedSite.Attempts;
+                        wantedSite.Attempts = 1;
+                        bool found = false;
+                        while (surveys-- > 0 && !(found = Rogue.Structures.TryFindSite(wantedSite, out site)))
+                        {
+                            if (System.Diagnostics.Stopwatch.GetTimestamp() - started < budget) continue;
+                            yield return true;
+                            started = System.Diagnostics.Stopwatch.GetTimestamp();
+                        }
+                        if (!found) break;
+                    }
+
+                    // The site is planned, checked and started in the tick it was found, so nothing can move onto it between.
+                    StructureRequest request = PlanRequest(resolved, variant, site, reach, layout);
+                    StructurePlan plan = Rogue.Structures.Plan(request, out problem);
+                    if (plan == null) continue;
+                    // Nothing may stand under the terrain and no ground may come up through a floor.
+                    if (!Rogue.Structures.TryVerify(plan, site, out problem)) continue;
+                    // Bigger bases hold more; the base keeps what the plan was given.
+                    resolved.OuterBoxes = request.OuterBoxes;
+                    resolved.Traps = request.Traps;
+                    resolved.Turrets = request.Turrets;
+                    Raise(resolved, variant, site, plan);
+                    yield break;
+                }
+            }
+            LogWarning("Spawn", "No place for a " + tier.Name + " base: " + problem);
+            failed("No clear place was found (" + problem + ").");
+        }
+
+        private void Raise(Tier resolved, Variant variant, StructureSite site, StructurePlan plan)
+        {
             int cells = 2 * plan.Reach + 1;
             var raid = new Base
             {
@@ -738,36 +807,6 @@ namespace Oxide.Plugins
                 OnEntity = (entity, piece) => Track(raid, entity, piece),
                 OnDone = build => Finished(raid, build)
             });
-            return null;
-        }
-
-        // A big base needs a lot of ground. When there is none, or the ground will not take the shape, a smaller one is tried.
-        private bool Choose(Tier tier, Tier resolved, Variant variant, Vector3? where, string layout,
-            out StructureSite site, out StructurePlan plan, out string problem)
-        {
-            site = null;
-            plan = null;
-            problem = "nowhere suits";
-            for (int reach = PickReach(tier, variant); reach >= 1; reach--)
-            {
-                for (int attempt = 0; attempt < (where.HasValue ? 1 : 6); attempt++)
-                {
-                    if (where.HasValue) site = SiteAt(where.Value, reach);
-                    else if (!Rogue.Structures.TryFindSite(SiteRequest(reach), out site)) break;
-
-                    StructureRequest request = PlanRequest(resolved, variant, site, reach, layout);
-                    plan = Rogue.Structures.Plan(request, out problem);
-                    if (plan == null) continue;
-                    // Nothing may stand under the terrain and no ground may come up through a floor.
-                    if (!Rogue.Structures.TryVerify(plan, site, out problem)) { plan = null; continue; }
-                    // Bigger bases hold more; the base keeps what the plan was given.
-                    resolved.OuterBoxes = request.OuterBoxes;
-                    resolved.Traps = request.Traps;
-                    resolved.Turrets = request.Turrets;
-                    return true;
-                }
-            }
-            return false;
         }
 
         // An admin's own spot is used as it is. The checks only decide whether the base follows the ground in terraces.
@@ -1518,6 +1557,9 @@ namespace Oxide.Plugins
                 if (action == "clear")
                 {
                     int count = _bases.Count;
+                    // A base still looking for its site must not appear after everything was cleared.
+                    _searchGeneration++;
+                    _searching = false;
                     foreach (Base raid in _bases.ToArray()) Despawn(raid, true);
                     return RogueCommandResult.Ok("Removed " + count + " raid base(s).");
                 }
@@ -1536,7 +1578,8 @@ namespace Oxide.Plugins
                         else if (!TryChoose(tier, args[i], ref variant, ref layout))
                             return RogueCommandResult.Fail(Choices(tier));
                     }
-                    string problem = Spawn(tier, where, layout, variant);
+                    string problem = Spawn(tier, where, layout, variant,
+                        message => { if (player != null && player.IsConnected) player.ChatMessage(_config.General.Prefix + message); });
                     return problem == null ? RogueCommandResult.Ok(Building(tier, variant)) : RogueCommandResult.Fail(problem);
                 }
                 return RogueCommandResult.Fail("/raidbase spawn [tier] [variant] [layout] [here] | clear | cost");
@@ -1562,7 +1605,9 @@ namespace Oxide.Plugins
             Variant variant = null;
             for (int i = 1; arg.Args != null && i < arg.Args.Length; i++)
                 if (!TryChoose(tier, arg.Args[i].ToString(), ref variant, ref layout)) { arg.ReplyWith(Choices(tier)); return; }
-            arg.ReplyWith(Spawn(tier, null, layout, variant) ?? Building(tier, variant));
+            // A failure found later is in the server log, and is shown to an admin who ran this from their own console.
+            arg.ReplyWith(Spawn(tier, null, layout, variant,
+                message => { if (caller != null && caller.IsConnected) caller.ConsoleMessage(message); }) ?? Building(tier, variant));
         }
 
         // A word after the tier names either one of that tier's variants or a floor plan.

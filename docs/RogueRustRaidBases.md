@@ -2,7 +2,7 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.9.2`  
+**Version:** `1.9.3`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.94 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.9.3:** Looking for a place for a new base is spread over server ticks, so a built-up map no longer causes a hitch while it searches. A base can take a few seconds to appear, and if no place is found the reason follows the first reply.
 - **1.9.2:** Tells other plugins when a base appears or is looted, which RogueRustDiscordFeed uses.
 - **1.9.1:** On the map, Hard is now a brighter orange and Expert a deep red, so the two are easy to tell apart (an existing config still on the old colours is updated). Every player sees each base's difficulty colour on the map once they wake up: green Easy, yellow Medium, orange Hard, red Expert. A slow loader could miss it before.
 - **1.9.0:** The tool cupboard room is somewhere different in each base, on the ground or any of three floors above it, with equal odds, reached through locked ladder hatches from the ground floor core room. The hatches have to be blown open like the doors, and count towards the explosives put back; raiders then need ladders to climb up. Floor plans can be flipped, and each tier has two new variants (Shack, Lookout, Bunkhouse, Maze, Citadel, Ambush, Labyrinth, Keep). Variants can set their own guard numbers. Saved variant settings are replaced by the new defaults once (the old file is kept as `.1.8.bak`). Needs RogueRust 4.4.94 or newer.

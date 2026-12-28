@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.11")]
+    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.12")]
     [Description("RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.")]
     public sealed class RogueRustRandoSpawns : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.11";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 11);
+        private const string PluginVersion = "2.1.12";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 12);
         [PluginReference]
         private Plugin ZoneManager;
 
@@ -64,12 +64,15 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string filename)
         {
+            _generationId++;
+            _generationInProgress = false;
             _spawnPoints.Clear();
             SaveData(DataKey, new SpawnCache());
         }
 
         private void Unload()
         {
+            _generationId++;
             if (_config.Generation.UsePersistentCache && TotalSpawnCount > 0 && _spawnCacheDirty)
                 SaveSpawnCacheImmediate();
         }
@@ -102,89 +105,122 @@ namespace Oxide.Plugins
 
         #region Spawn Generation
 
+        // A run started during play spends this much of each tick, and at most one such run starts per interval.
+        private const int GenerationMilliseconds = 2;
+        private const float AutomaticRegenerationSeconds = 600f;
+        private int _generationId;
+        private float _nextAutomaticRegeneration;
+
+        // All in one go: at startup, and when an admin or another plugin asks and waits for the count.
         private void GenerateSpawnPoints()
         {
-            if (_generationInProgress)
-                return;
-
+            // Replaces a run still going in the background.
+            _generationId++;
             _generationInProgress = true;
+            IEnumerator<bool> run = Generate();
+            while (ContinueGeneration(run)) { }
+            _generationInProgress = false;
+        }
+
+        private void GenerateInBackground(IEnumerator<bool> run, int id)
+        {
+            if (id != _generationId) return;
+            if (ContinueGeneration(run)) NextTick(() => GenerateInBackground(run, id));
+            else _generationInProgress = false;
+        }
+
+        private bool ContinueGeneration(IEnumerator<bool> run)
+        {
             try
             {
                 using (Measure("Spawns", "GenerateSpawnPoints"))
-                {
-                    _spawnPoints.Clear();
-                    ResetGenerationCounters();
-
-                    float halfSize = World.WorldSize * 0.5f;
-                    float radius = halfSize * Mathf.Clamp(_config.Generation.MapRadiusPercent, 0.1f, 1f);
-                    int attempts = Mathf.Max(100, _config.Generation.Attempts);
-
-                    for (int i = 0; i < attempts; i++)
-                    {
-                        Vector2 sample = UnityEngine.Random.insideUnitCircle * radius;
-                        Vector3 position = new Vector3(sample.x, 0f, sample.y);
-
-                        int topology;
-                        if (World.TryGetTopology(position, out topology) && (topology & _blockedTopologyMask) != 0)
-                        {
-                            _rejectedByTopology++;
-                            continue;
-                        }
-
-                        float terrainHeight;
-                        if (!World.TryGetTerrainHeight(position, out terrainHeight))
-                        {
-                            _rejectedByTerrain++;
-                            continue;
-                        }
-
-                        position.y = terrainHeight + _config.Generation.VerticalOffset;
-
-                        if (!HasAcceptableGround(position))
-                        {
-                            _rejectedBySlope++;
-                            continue;
-                        }
-
-                        if (IsPositionInBlockedZone(position))
-                        {
-                            _rejectedByZone++;
-                            continue;
-                        }
-
-                        TerrainBiome.Enum biome = GetBiome(position);
-                        if (!IsConfiguredBiomeEnabled(biome))
-                            continue;
-
-                        List<Vector3> list;
-                        if (!_spawnPoints.TryGetValue(biome, out list))
-                        {
-                            list = new List<Vector3>();
-                            _spawnPoints[biome] = list;
-                        }
-
-                        list.Add(position);
-                    }
-
-                    if (_config.Generation.UsePersistentCache)
-                        SaveSpawnCache();
-                }
-
-                LogInformation("Generation",
-                    "Generated " + TotalSpawnCount + " spawn points. " +
-                    "Rejected topology=" + _rejectedByTopology +
-                    ", terrain=" + _rejectedByTerrain +
-                    ", slope=" + _rejectedBySlope +
-                    ", zone=" + _rejectedByZone + ".");
+                    return run.MoveNext();
             }
             catch (Exception exception)
             {
                 LogError("Generation", "Spawn generation failed.", exception);
+                return false;
             }
-            finally
+        }
+
+        // The new points are collected apart and swapped in at the end, so players keep respawning on the old ones meanwhile.
+        private IEnumerator<bool> Generate()
+        {
+            var fresh = new Dictionary<TerrainBiome.Enum, List<Vector3>>();
+            ResetGenerationCounters();
+
+            float halfSize = World.WorldSize * 0.5f;
+            float radius = halfSize * Mathf.Clamp(_config.Generation.MapRadiusPercent, 0.1f, 1f);
+            int attempts = Mathf.Max(100, _config.Generation.Attempts);
+            long budget = System.Diagnostics.Stopwatch.Frequency * GenerationMilliseconds / 1000;
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+
+            for (int i = 0; i < attempts; i++)
             {
-                _generationInProgress = false;
+                if (System.Diagnostics.Stopwatch.GetTimestamp() - started >= budget)
+                {
+                    yield return true;
+                    started = System.Diagnostics.Stopwatch.GetTimestamp();
+                }
+
+                Vector2 sample = UnityEngine.Random.insideUnitCircle * radius;
+                Vector3 position = new Vector3(sample.x, 0f, sample.y);
+
+                int topology;
+                if (World.TryGetTopology(position, out topology) && (topology & _blockedTopologyMask) != 0)
+                {
+                    _rejectedByTopology++;
+                    continue;
+                }
+
+                float terrainHeight;
+                if (!World.TryGetTerrainHeight(position, out terrainHeight))
+                {
+                    _rejectedByTerrain++;
+                    continue;
+                }
+
+                position.y = terrainHeight + _config.Generation.VerticalOffset;
+
+                if (!HasAcceptableGround(position))
+                {
+                    _rejectedBySlope++;
+                    continue;
+                }
+
+                if (IsPositionInBlockedZone(position))
+                {
+                    _rejectedByZone++;
+                    continue;
+                }
+
+                TerrainBiome.Enum biome = GetBiome(position);
+                if (!IsConfiguredBiomeEnabled(biome))
+                    continue;
+
+                List<Vector3> list;
+                if (!fresh.TryGetValue(biome, out list))
+                {
+                    list = new List<Vector3>();
+                    fresh[biome] = list;
+                }
+
+                list.Add(position);
             }
+
+            _spawnPoints.Clear();
+            foreach (KeyValuePair<TerrainBiome.Enum, List<Vector3>> entry in fresh)
+                _spawnPoints[entry.Key] = entry.Value;
+
+            if (_config.Generation.UsePersistentCache)
+                SaveSpawnCache();
+
+            LogInformation("Generation",
+                "Generated " + TotalSpawnCount + " spawn points. " +
+                "Rejected topology=" + _rejectedByTopology +
+                ", terrain=" + _rejectedByTerrain +
+                ", slope=" + _rejectedBySlope +
+                ", zone=" + _rejectedByZone + ".");
         }
 
         private bool HasAcceptableGround(Vector3 position)
@@ -228,13 +264,18 @@ namespace Oxide.Plugins
             GenerateSpawnPoints();
         }
 
+        // Asked for by a respawn that ran short. A biome that is still short after a run would otherwise ask again and again.
         private void RequestRegeneration(string reason)
         {
-            CoalesceNextTick("spawn-regeneration:" + reason, () =>
-            {
-                if (!_generationInProgress)
-                    GenerateSpawnPoints();
-            });
+            float now = Time.realtimeSinceStartup;
+            if (_generationInProgress || now < _nextAutomaticRegeneration)
+                return;
+
+            _nextAutomaticRegeneration = now + AutomaticRegenerationSeconds;
+            _generationInProgress = true;
+            int id = ++_generationId;
+            LogInformation("Generation", "Making new spawn points in the background (" + reason + ").");
+            NextTick(() => GenerateInBackground(Generate(), id));
         }
 
         #endregion

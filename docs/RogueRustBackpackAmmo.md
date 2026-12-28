@@ -2,7 +2,7 @@
 
 > Moves ammo from the backpack you are wearing into your inventory when the weapon in your hands runs out.
 
-**Version:** `1.0.0`  
+**Version:** `1.0.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.75 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.0.1:** Saving `/backpackammo` choices no longer waits for the disk on the server's main thread.
 - **1.0.0:** First release.
 
 ## Features

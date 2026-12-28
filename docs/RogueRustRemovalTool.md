@@ -2,7 +2,7 @@
 
 > RogueRust-native building and deployable removal tool with normal/admin/bulk modes, authorization rules, costs, refunds and integrations.
 
-**Version:** `2.0.9`  
+**Version:** `2.0.10`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **2.0.10:** Lighter while the tool is out. The countdown updates by itself instead of redrawing the whole panel every second, and the aim check runs four times a second instead of ten.
 - **2.0.8:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: players get `roguerustremovaltool.normal`; the admin group gets `roguerustremovaltool.admin`, `roguerustremovaltool.all`, `roguerustremovaltool.external`, `roguerustremovaltool.structure`, `roguerustremovaltool.target`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
 - **2.0.7:** Bulk removal removes from the top down, so upper floors go first and nothing collapses in a cascade. A bulk job now logs one summary line instead of one audit line per entity. Single removals are still logged as before.
 - **2.0.6:** The config file is rewritten only when something in it changes, instead of on every load. When the plugin version changes, the previous file is kept as `RogueRustRemovalTool.json.v<old version>.bak` before the update is saved. Requires RogueRust 4.4.69 or later. From RogueRust 4.4.71 no `.bak` copy is made: the file is updated in place, your settings are kept, and only new settings are added.

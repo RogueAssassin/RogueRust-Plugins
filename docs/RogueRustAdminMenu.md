@@ -2,7 +2,7 @@
 
 > RogueRust administration workspace with F1-style RogueUI, native Rust artwork, shared teleport/vehicle services, player administration and lightweight vanish.
 
-**Version:** `2.5.18`  
+**Version:** `2.5.19`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -12,6 +12,7 @@
 
 ## Recent Changes
 
+- **2.5.19:** Saving moderation notes, the audit history and saved locations no longer waits for the disk on the server's main thread.
 - **2.5.18:** The Players tab opens on the list of all players. After using the Give tab it opened on your own details.
 - **2.5.16:** Restoring vanish at server start no longer throws. When an administrator who was vanished when the server stopped was a sleeper, hiding them as the server finished loading could fail with a `NullReferenceException` because their network group had no subscriber list yet, and that stopped the rest of the restore. The missing list is now skipped, and a sleeper that still cannot be hidden is logged as a warning without stopping the others. They are hidden fully when they reconnect.
 - **2.5.15:** The audit log, command help and plugin description say "vanish" instead of the old module name "AdminVanishUncharted". Old config keys that use that name are still read when migrating.

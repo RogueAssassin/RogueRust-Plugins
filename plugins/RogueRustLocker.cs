@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.5.1")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.5.2")]
     [Description("Auto lock, auto close, helicopter code locks and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.5.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 1);
+        private const string PluginVersion = "1.5.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -253,11 +253,106 @@ namespace Oxide.Plugins
             SaveDataDebounced(DataKey, _data, TimeSpan.FromSeconds(3));
         }
 
-        private void QueueReconcile()
+        // What has changed since the last pass. An event adds to these and one pass handles them all a second later,
+        // so a burst of events (a restart's join rush, a base full of locks) costs one pass instead of one each.
+        private readonly HashSet<ulong> _pendingOwners = new HashSet<ulong>();
+        private readonly HashSet<BuildingPrivlidge> _pendingCupboards = new HashSet<BuildingPrivlidge>();
+        private readonly HashSet<CodeLock> _pendingLocks = new HashSet<CodeLock>();
+        private bool _passQueued;
+
+        private void QueuePass()
+        {
+            if (_passQueued) return;
+            _passQueued = true;
+            // Not Debounce: that restarts its timer on every call, so a busy server could put the pass off for ever.
+            Delay(TimeSpan.FromSeconds(1), ProcessPending, "locker-pending");
+        }
+
+        private void QueueOwner(ulong ownerId)
+        {
+            if (!_ready || ownerId == 0UL) return;
+            _pendingOwners.Add(ownerId);
+            QueuePass();
+        }
+
+        private void QueueOwners(IEnumerable<ulong> ownerIds)
+        {
+            foreach (ulong ownerId in ownerIds) QueueOwner(ownerId);
+        }
+
+        private void QueueCupboard(BuildingPrivlidge cupboard)
+        {
+            if (!_ready || cupboard == null) return;
+            _pendingCupboards.Add(cupboard);
+            QueuePass();
+        }
+
+        private void QueueLock(CodeLock codeLock)
+        {
+            if (!_ready || codeLock == null) return;
+            _pendingLocks.Add(codeLock);
+            QueuePass();
+        }
+
+        // Everyone whose locks and cupboards can admit this player, and the player themselves.
+        private void QueueRelatives(BasePlayer player)
         {
             if (!_ready) return;
-            // Several events often arrive together (a team forming, for example); they share one pass.
-            Delay(TimeSpan.FromSeconds(1), ReconcileAll, "locker-reconcile");
+            QueueOwner(player.userID);
+            RelationshipManager.PlayerTeam team = _config.Sharing.Teams ? TeamOf(player.userID) : null;
+            if (team != null) QueueOwners(team.members);
+            if (!_config.Sharing.Clans || player.clanId == 0L) return;
+            foreach (BasePlayer other in BasePlayer.activePlayerList)
+                if (other != null && other.clanId == player.clanId) QueueOwner(other.userID);
+            foreach (BasePlayer other in BasePlayer.sleepingPlayerList)
+                if (other != null && other.clanId == player.clanId) QueueOwner(other.userID);
+        }
+
+        private void ProcessPending()
+        {
+            _passQueued = false;
+            if (!_ready) return;
+            // Copied first, so anything a grant below sets off is kept for the next pass.
+            var owners = new HashSet<ulong>(_pendingOwners);
+            var cupboards = new HashSet<BuildingPrivlidge>(_pendingCupboards);
+            var codeLocks = new HashSet<CodeLock>(_pendingLocks);
+            _pendingOwners.Clear();
+            _pendingCupboards.Clear();
+            _pendingLocks.Clear();
+
+            _passCache.Clear();
+            _allies.Clear();
+            BuildClanMap();
+
+            if (owners.Count != 0)
+            {
+                foreach (CodeLock codeLock in _codeLocks)
+                    if (codeLock != null && !codeLock.IsDestroyed && owners.Contains(LockOwner(codeLock))) codeLocks.Add(codeLock);
+                foreach (BuildingPrivlidge cupboard in _cupboards)
+                    if (cupboard != null && !cupboard.IsDestroyed && owners.Contains(cupboard.OwnerID)) cupboards.Add(cupboard);
+            }
+
+            bool guests = _config.Sharing.Locks && _config.Sharing.CodeGuests;
+            var verdicts = new Dictionary<PairKey, bool>();
+            foreach (CodeLock codeLock in codeLocks)
+            {
+                if (codeLock == null || codeLock.IsDestroyed || codeLock.net == null) continue;
+                HashSet<ulong> record;
+                if (_data.Guests.TryGetValue(codeLock.net.ID.Value, out record))
+                {
+                    SweepGuests(codeLock, record, !guests, verdicts);
+                    if (record.Count == 0) _data.Guests.Remove(codeLock.net.ID.Value);
+                }
+                if (guests) GrantGuests(codeLock);
+            }
+
+            if (_config.Sharing.Cupboards)
+                foreach (BuildingPrivlidge cupboard in cupboards)
+                    if (cupboard != null && !cupboard.IsDestroyed && cupboard.net != null) Reconcile(cupboard);
+
+            _passCache.Clear();
+            _allies.Clear();
+            if (_dirty) { _dirty = false; Save(); }
         }
 
         #endregion
@@ -530,7 +625,7 @@ namespace Oxide.Plugins
         {
             if (codeLock == null) return;
             _codeLocks.Add(codeLock);
-            QueueGuests();
+            QueueLock(codeLock);
         }
 
         private void OnEntityKill(CodeLock codeLock)
@@ -544,14 +639,7 @@ namespace Oxide.Plugins
         // Setting or changing a code empties the lock's lists, so the allies are put back a moment later.
         private void CanChangeCode(BasePlayer player, CodeLock codeLock, string code, bool isGuestCode)
         {
-            QueueGuests();
-        }
-
-        private void QueueGuests()
-        {
-            if (!_ready) return;
-            // Several locks placed or coded together share one pass.
-            Delay(TimeSpan.FromSeconds(1), GrantGuests, "locker-guests");
+            QueueLock(codeLock);
         }
 
         private void GrantGuests()
@@ -623,33 +711,39 @@ namespace Oxide.Plugins
                 CodeLock codeLock = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Key)) as CodeLock;
                 if (codeLock == null || codeLock.IsDestroyed) { gone.Add(pair.Key); continue; }
 
-                ulong owner = LockOwner(codeLock);
-                List<ulong> drop = null;
-                foreach (ulong user in pair.Value)
-                {
-                    bool allied = false;
-                    if (!all && codeLock.guestPlayers.Contains(user))
-                    {
-                        var key = new PairKey(owner, user);
-                        if (!verdicts.TryGetValue(key, out allied)) verdicts[key] = allied = Allied(owner, user);
-                    }
-                    if (!allied)
-                    {
-                        if (drop == null) drop = new List<ulong>();
-                        drop.Add(user);
-                    }
-                }
-                if (drop == null) continue;
-                foreach (ulong user in drop)
-                {
-                    codeLock.guestPlayers.Remove(user);
-                    pair.Value.Remove(user);
-                }
-                codeLock.SendNetworkUpdate();
+                SweepGuests(codeLock, pair.Value, all, verdicts);
                 if (pair.Value.Count == 0) gone.Add(pair.Key);
             }
             foreach (ulong id in gone) _data.Guests.Remove(id);
             if (gone.Count != 0 || all) _dirty = true;
+        }
+
+        private void SweepGuests(CodeLock codeLock, HashSet<ulong> record, bool all, Dictionary<PairKey, bool> verdicts)
+        {
+            ulong owner = LockOwner(codeLock);
+            List<ulong> drop = null;
+            foreach (ulong user in record)
+            {
+                bool allied = false;
+                if (!all && codeLock.guestPlayers.Contains(user))
+                {
+                    var key = new PairKey(owner, user);
+                    if (!verdicts.TryGetValue(key, out allied)) verdicts[key] = allied = Allied(owner, user);
+                }
+                if (!allied)
+                {
+                    if (drop == null) drop = new List<ulong>();
+                    drop.Add(user);
+                }
+            }
+            if (drop == null) return;
+            foreach (ulong user in drop)
+            {
+                codeLock.guestPlayers.Remove(user);
+                record.Remove(user);
+            }
+            codeLock.SendNetworkUpdate();
+            _dirty = true;
         }
 
         // An auto turret has its own authorised list, which this plugin does not edit. Instead the turret is told to leave
@@ -698,7 +792,7 @@ namespace Oxide.Plugins
         {
             if (cupboard == null) return;
             _cupboards.Add(cupboard);
-            QueueReconcile();
+            QueueCupboard(cupboard);
         }
 
         private void OnEntityKill(BuildingPrivlidge cupboard)
@@ -710,27 +804,31 @@ namespace Oxide.Plugins
 
         private void OnCupboardAuthorize(BuildingPrivlidge cupboard, BasePlayer player)
         {
-            QueueReconcile();
+            QueueCupboard(cupboard);
         }
 
+        // Team changes redo only what the people involved own. The members are read here, while the one leaving is still listed.
         private void OnTeamAcceptInvite(RelationshipManager.PlayerTeam team, BasePlayer player)
         {
-            QueueReconcile();
+            if (team != null) QueueOwners(team.members);
+            if (player != null) QueueOwner(player.userID);
         }
 
         private void OnTeamLeave(RelationshipManager.PlayerTeam team, BasePlayer player)
         {
-            QueueReconcile();
+            if (team != null) QueueOwners(team.members);
+            if (player != null) QueueOwner(player.userID);
         }
 
         private void OnTeamKick(RelationshipManager.PlayerTeam team, BasePlayer leader, ulong target)
         {
-            QueueReconcile();
+            if (team != null) QueueOwners(team.members);
+            QueueOwner(target);
         }
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            QueueReconcile();
+            if (player != null) QueueRelatives(player);
         }
 
         private static long ClanOf(ulong userId)
@@ -1285,7 +1383,7 @@ namespace Oxide.Plugins
             if (_config.Sharing.Cupboards)
             {
                 Toggle(ui, player, "shareCupboards", y, Message("Menu.ShareCupboards", player), settings.ShareCupboards,
-                    () => { Edit(player.userID).ShareCupboards = !Read(player.userID).ShareCupboards; QueueReconcile(); });
+                    () => { Edit(player.userID).ShareCupboards = !Read(player.userID).ShareCupboards; QueueOwner(player.userID); });
                 y += rowHeight;
             }
 
@@ -1429,7 +1527,7 @@ namespace Oxide.Plugins
             settings.ShareLocks = on;
             settings.ShareCupboards = on;
             Save();
-            QueueReconcile();
+            QueueOwner(player.userID);
             return RogueCommandResult.Ok(_config.Prefix + Message(on ? "Share.On" : "Share.Off", player));
         }
 

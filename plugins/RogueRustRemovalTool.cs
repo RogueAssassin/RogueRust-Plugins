@@ -12,17 +12,18 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRemovalTool", "RogueAssassin", "2.0.9")]
+    [Info("RogueRustRemovalTool", "RogueAssassin", "2.0.10")]
     [Description("RogueRust-native building and deployable removal tool.")]
     public sealed class RogueRustRemovalTool : RogueRustPlugin
     {
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 9);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 10);
         private const string UiName = "RogueRustRemovalTool.Hud";
         private const string UiRoot = "RogueRustRemovalTool.UI.Root";
         private const string UiSession = "RogueRustRemovalTool.UI.Session";
         private const string UiCrosshair = "RogueRustRemovalTool.UI.Crosshair";
         private const string UiTarget = "RogueRustRemovalTool.UI.Target";
         private const string UiStatus = "RogueRustRemovalTool.UI.Status";
+        private const string UiTimer = "RogueRustRemovalTool.UI.Timer";
         private const int TargetLayerMask = ~(1 << 2 | 1 << 3 | 1 << 4 | 1 << 10 | 1 << 18 | 1 << 28 | 1 << 29);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string PermNormal = "roguerustremovaltool.normal";
@@ -684,7 +685,7 @@ namespace Oxide.Plugins
                 float realtime = Time.realtimeSinceStartup;
                 if (realtime >= session.NextUiAt)
                 {
-                    session.NextUiAt = realtime + 0.1f;
+                    session.NextUiAt = realtime + 0.25f;
                     ShowSessionUi(player);
                 }
             }
@@ -1706,7 +1707,7 @@ namespace Oxide.Plugins
                      (session.Mode == RemovalMode.Structure || session.Mode == RemovalMode.All || session.Mode == RemovalMode.External))
             {
                 allowed = true;
-                // The HUD refreshes up to 10x/second; walking every decay entity of a large base each time
+                // The HUD refreshes up to 4x/second; walking every decay entity of a large base each time
                 // was the most expensive part of an active bulk session. Reuse the count for a short window
                 // while the player keeps looking at the same building piece.
                 ulong previewId = target.net != null ? target.net.ID.Value : 0UL;
@@ -1743,14 +1744,27 @@ namespace Oxide.Plugins
                 ? session.Removed + "/" + _config.General.MaximumRemovals
                 : session.Removed + "/UNLIMITED";
 
-            string uiState = session.Mode + "|" + seconds + "|" +
+            // The countdown is left out: it has its own element, so a passing second does not redraw the whole HUD.
+            // Name and health are in, because a repaired or upgraded target changes what is shown for it.
+            BaseCombatEntity combatTarget = target as BaseCombatEntity;
+            string uiState = session.Mode + "|" +
                 (target != null && target.net != null ? target.net.ID.Value.ToString() : "0") + "|" +
+                targetText + "|" + (combatTarget != null ? Mathf.CeilToInt(combatTarget.health) : 0) + "|" +
                 allowed + "|" + reason + "|" + removalCount;
 
             string previousState;
             if (_uiState.TryGetValue(player.userID, out previousState) && previousState == uiState)
+            {
+                if (session.ShownSeconds == seconds) return;
+                session.ShownSeconds = seconds;
+                CuiHelper.DestroyUi(player, UiTimer);
+                CuiElementContainer timerOnly = new CuiElementContainer();
+                AddTimerLabel(timerOnly, session.Mode, seconds);
+                CuiHelper.AddUi(player, timerOnly);
                 return;
+            }
             _uiState[player.userID] = uiState;
+            session.ShownSeconds = seconds;
 
             // Keep the proven destroy-before-add lifecycle, but only when visible state changes.
             CuiHelper.DestroyUi(player, UiStatus);
@@ -1777,10 +1791,7 @@ namespace Oxide.Plugins
                 Text = { Text = "ROGUERUST  |  REMOVE", FontSize = 12, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.055 0.66", AnchorMax = "0.945 0.91" }
             }, UiSession);
-            c.Add(new CuiLabel {
-                Text = { Text = session.Mode.ToString().ToUpperInvariant() + "   •   " + seconds + "s", FontSize = 10, Align = TextAnchor.MiddleLeft },
-                RectTransform = { AnchorMin = "0.055 0.36", AnchorMax = "0.945 0.65" }
-            }, UiSession);
+            AddTimerLabel(c, session.Mode, seconds);
             c.Add(new CuiLabel {
                 Text = { Text = "REMOVED  " + removalCount, FontSize = 9, Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.055 0.07", AnchorMax = "0.945 0.35" }
@@ -1831,6 +1842,14 @@ namespace Oxide.Plugins
                 }
             }
             CuiHelper.AddUi(player, c);
+        }
+
+        private void AddTimerLabel(CuiElementContainer container, RemovalMode mode, int seconds)
+        {
+            container.Add(new CuiLabel {
+                Text = { Text = mode.ToString().ToUpperInvariant() + "   •   " + seconds + "s", FontSize = 10, Align = TextAnchor.MiddleLeft },
+                RectTransform = { AnchorMin = "0.055 0.36", AnchorMax = "0.945 0.65" }
+            }, UiSession, UiTimer);
         }
 
         private string GetDisplayName(BaseEntity entity)
@@ -2027,6 +2046,7 @@ namespace Oxide.Plugins
 
         private sealed class RemovalSession
         {
+            public int ShownSeconds;
             public RemovalMode Mode;
             public double ExpiresAt;
             public int DurationSeconds;

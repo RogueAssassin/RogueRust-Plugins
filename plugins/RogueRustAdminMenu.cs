@@ -23,12 +23,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.18")]
+[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.19")]
 [Description("RogueRust Extension DLL advanced administration workspace with F1-style RogueUI, non-blocking workflows, DLL-backed diagnostics, bulk administration, advanced plugin/ConVar management, teleport return, inventory inspection, spectate, moderation notes, audit history and vanish.")]
 public sealed class RogueRustAdminMenu : RogueRustPlugin
 {
-    private const string PluginVersion = "2.5.18";
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 18);
+    private const string PluginVersion = "2.5.19";
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 19);
     private const string Root = "RogueRustAdminMenu.Main";
     private const string Popup = "RogueRustAdminMenu.Popup";
     private const string Overlay = "RogueRustAdminMenu.Overlay";
@@ -1198,8 +1198,8 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
 
     private void SaveWorkflowData()
     {
-        SaveData(ModerationNotesDataKey, _moderationNotes);
-        SaveData(AuditHistoryDataKey, _auditHistory);
+        SaveDataInBackground(ModerationNotesDataKey, _moderationNotes);
+        SaveDataInBackground(AuditHistoryDataKey, _auditHistory);
     }
     private void LoadSavedLocations()
     {
@@ -1209,7 +1209,7 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
             if (entry.Value != null && !string.IsNullOrWhiteSpace(entry.Key)) _savedLocations[entry.Key] = entry.Value;
     }
 
-    private void SaveSavedLocations() => SaveData(SavedLocationsDataKey, _savedLocations);
+    private void SaveSavedLocations() => SaveDataInBackground(SavedLocationsDataKey, _savedLocations);
 
     private void LoadRecentPlayers()
     {

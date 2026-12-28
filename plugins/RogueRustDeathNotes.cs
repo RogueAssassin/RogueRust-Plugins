@@ -19,7 +19,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-	[Info("RogueRustDeathNotes", "RogueAssassin", "2.5.11")]
+	[Info("RogueRustDeathNotes", "RogueAssassin", "2.5.12")]
 	[Description("RogueRustDeathNotes - RogueRust death notification engine, based on the original Death Notes concept, with integrated native GUI output and per-player controls.")]
 	public sealed class RogueRustDeathNotes : RogueRustPlugin
 	{
@@ -41,9 +41,9 @@ namespace Oxide.Plugins
         [RoguePermission]
         private const string TeamOnlyPermission = "roguerustdeathnotes.seeteamonly";
 
-		private const string PluginVersion = "2.5.11";
+		private const string PluginVersion = "2.5.12";
 
-		private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 11);
+		private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 12);
 
 		private static RogueRustDeathNotes _instance;
 
@@ -334,7 +334,7 @@ namespace Oxide.Plugins
                     return;
 
                 _translationDataDirty = false;
-                SaveTranslationData();
+                SaveDataInBackground(TranslationDataKey, _translationData);
             });
         }
 
@@ -2014,7 +2014,7 @@ namespace Oxide.Plugins
                     return RogueCommandResult.Fail("Usage: /dn [on|off|toggle|teamonly|teamoff|meters|feet|yards]");
             }
 
-            Debounce("deathnotes-player-settings", TimeSpan.FromSeconds(2), SavePlayerSettings);
+            Debounce("deathnotes-player-settings", TimeSpan.FromSeconds(2), () => SaveDataInBackground(PlayerSettingsDataKey, _playerSettings));
             if (arg == "meters" || arg == "feet" || arg == "yards")
                 return RogueCommandResult.Ok("Death Notes distance unit set to " + arg + ".");
             string status = settings.Enabled ? "ENABLED" : "DISABLED";
