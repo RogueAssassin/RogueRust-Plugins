@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.5.0")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.5.1")]
     [Description("Auto lock, auto close, helicopter code locks and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.5.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 0);
+        private const string PluginVersion = "1.5.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
@@ -38,7 +38,9 @@ namespace Oxide.Plugins
         private readonly Dictionary<long, List<ulong>> _clans = new Dictionary<long, List<ulong>>();
         private readonly HashSet<ulong> _desired = new HashSet<ulong>();
         private readonly Dictionary<ulong, bool> _passCache = new Dictionary<ulong, bool>();
-        private int _codeLockItemId;
+        // The code lock and every item the game redirects to it (its skinned versions).
+        private ItemDefinition _codeLock;
+        private readonly Dictionary<int, ItemDefinition> _codeLockItems = new Dictionary<int, ItemDefinition>();
         private bool _ready;
         private bool _dirty;
 
@@ -71,6 +73,9 @@ namespace Oxide.Plugins
             public string Code = string.Empty;
             public string GuestCode = string.Empty;
             public bool Locked = true;
+            // Which code lock was fitted. Empty in data saved before 1.5.1, which means the plain one.
+            public string Prefab = string.Empty;
+            public ulong Skin;
             public List<ulong> Allowed = new List<ulong>();
             public List<ulong> Guests = new List<ulong>();
         }
@@ -204,9 +209,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            ItemDefinition definition = ItemManager.FindItemDefinition(CodeLockShortName);
-            if (definition != null) _codeLockItemId = definition.itemid;
-            else LogError("Lifecycle", "The game has no '" + CodeLockShortName + "' item, so auto lock is off.");
+            FindCodeLockItems();
 
             _data = LoadData(DataKey, () => new LockerData()) ?? new LockerData();
             if (_data.Players == null) _data.Players = new Dictionary<ulong, PlayerSettings>();
@@ -320,7 +323,7 @@ namespace Oxide.Plugins
         // Fires once per player-placed deployable, not for every entity the server spawns.
         private void OnEntityBuilt(Planner planner, GameObject go)
         {
-            if (!_ready || !_config.AutoLock.Enabled || _codeLockItemId == 0 || planner == null || go == null) return;
+            if (!_ready || !_config.AutoLock.Enabled || _codeLock == null || planner == null || go == null) return;
 
             BasePlayer player = planner.GetOwnerPlayer();
             if (player == null || player.IsNpc) return;
@@ -353,7 +356,8 @@ namespace Oxide.Plugins
             if (entity.GetSlot(BaseEntity.Slot.Lock) != null) return;
 
             bool consume = _config.AutoLock.ConsumeLock;
-            if (consume && player.inventory.GetAmount(_codeLockItemId, true, false) < 1)
+            Item item = FindCodeLock(player);
+            if (consume && item == null)
             {
                 Reply(player, "Lock.NoItem");
                 return;
@@ -361,13 +365,85 @@ namespace Oxide.Plugins
 
             string code = IsCode(settings.Code) ? settings.Code : RandomCode();
             CodeLock placed;
-            if (!Locks.TryPlaceCodeLock(entity, player.userID, code, out placed)) return;
+            if (!TryPlaceCodeLock(entity, player.userID, code, item, out placed)) return;
 
-            if (consume) player.inventory.Take(null, _codeLockItemId, 1, true);
+            if (consume) item.UseItem(1);
 
             // The lock's owner is allowed in without typing the code.
             placed.whitelistPlayers.Add(player.userID);
             Reply(player, "Lock.Placed", code);
+        }
+
+        private void FindCodeLockItems()
+        {
+            _codeLockItems.Clear();
+            _codeLock = ItemManager.FindItemDefinition(CodeLockShortName);
+            if (_codeLock == null)
+            {
+                LogError("Lifecycle", "The game has no '" + CodeLockShortName + "' item, so auto lock is off.");
+                return;
+            }
+
+            foreach (ItemDefinition definition in ItemManager.itemList)
+                if (definition == _codeLock || definition.isRedirectOf == _codeLock) _codeLockItems[definition.itemid] = definition;
+        }
+
+        private bool IsCodeLock(Item item) => item != null && item.info != null && _codeLockItems.ContainsKey(item.info.itemid);
+
+        // The code lock the player is holding, otherwise the first one on the hotbar, then in the inventory.
+        private Item FindCodeLock(BasePlayer player)
+        {
+            Item held = player.GetActiveItem();
+            if (IsCodeLock(held)) return held;
+
+            PlayerInventory inventory = player.inventory;
+            return CodeLockIn(inventory.containerBelt) ?? CodeLockIn(inventory.containerMain) ?? CodeLockIn(inventory.containerWear);
+        }
+
+        private Item CodeLockIn(ItemContainer container)
+        {
+            if (container == null) return null;
+            foreach (Item item in container.itemList)
+                if (IsCodeLock(item) && item.amount > 0) return item;
+            return null;
+        }
+
+        private static string LockPrefabOf(ItemDefinition definition)
+        {
+            ItemModDeployable deployable = definition != null ? definition.GetComponent<ItemModDeployable>() : null;
+            return deployable != null ? deployable.entityPrefab.resourcePath : CodeLockPrefab;
+        }
+
+        private ItemDefinition ItemOfLock(CodeLock codeLock)
+        {
+            foreach (ItemDefinition definition in _codeLockItems.Values)
+                if (LockPrefabOf(definition) == codeLock.PrefabName) return definition;
+            return _codeLock;
+        }
+
+        // As Locks.TryPlaceCodeLock, but with the prefab and skin of the player's own lock. Without one, the plain lock.
+        private bool TryPlaceCodeLock(BaseEntity parent, ulong ownerId, string code, Item item, out CodeLock placed)
+        {
+            placed = null;
+            if (parent.GetSlot(BaseEntity.Slot.Lock) != null) return false;
+
+            CodeLock codeLock = GameManager.server.CreateEntity(item != null ? LockPrefabOf(item.info) : CodeLockPrefab) as CodeLock;
+            if (codeLock == null) return false;
+
+            codeLock.OwnerID = ownerId;
+            if (item != null) codeLock.skinID = item.skin;
+            codeLock.SetParent(parent, parent.GetSlotAnchorName(BaseEntity.Slot.Lock));
+            codeLock.Spawn();
+            parent.SetSlot(BaseEntity.Slot.Lock, codeLock);
+
+            codeLock.code = code;
+            codeLock.hasCode = true;
+            using (var flags = codeLock.StartSetFlags(BaseEntity.FlagsUpdateMode.SendNetworkUpdate))
+                flags.Set(BaseEntity.Flags.Locked, true);
+            codeLock.SendNetworkUpdate();
+
+            placed = codeLock;
+            return true;
         }
 
         private static bool IsCode(string code)
@@ -854,7 +930,7 @@ namespace Oxide.Plugins
         private void TrackLockHolder(BasePlayer player, Item item)
         {
             if (player == null || player.IsNpc) return;
-            bool holding = _config.Helicopters.Enabled && item != null && item.info.itemid == _codeLockItemId;
+            bool holding = _config.Helicopters.Enabled && IsCodeLock(item);
             if (holding) _lockHolders.Add(player.userID);
             else _lockHolders.Remove(player.userID);
             if (_lockHolders.Count != 0) Subscribe(nameof(OnPlayerInput));
@@ -894,19 +970,20 @@ namespace Oxide.Plugins
 
         private bool FitHeliLock(BasePlayer player, PlayerHelicopter heli)
         {
-            if (!_config.Helicopters.Enabled || _codeLockItemId == 0 || heli.net == null || !HasUse(player.userID)) return false;
+            if (!_config.Helicopters.Enabled || _codeLock == null || heli.net == null || !HasUse(player.userID)) return false;
             if (LockOf(heli) != null) { Reply(player, "Heli.HasLock"); return false; }
             if (heli.OwnerID != 0UL && heli.OwnerID != player.userID && !Allied(heli.OwnerID, player.userID)) { Reply(player, "Heli.NotYours"); return false; }
             foreach (BasePlayer other in BasePlayer.activePlayerList)
                 if (other != player && other.isMounted && HeliOf(other.GetMounted()) == heli) { Reply(player, "Heli.Occupied"); return false; }
-            if (player.inventory.GetAmount(_codeLockItemId, true, false) < 1) { Reply(player, "Lock.NoItem"); return false; }
+            Item item = FindCodeLock(player);
+            if (item == null) { Reply(player, "Lock.NoItem"); return false; }
 
             PlayerSettings settings = Read(player.userID);
-            var record = new HeliLockRecord { Owner = player.userID, Code = IsCode(settings.Code) ? settings.Code : RandomCode() };
+            var record = new HeliLockRecord { Owner = player.userID, Prefab = LockPrefabOf(item.info), Skin = item.skin, Code = IsCode(settings.Code) ? settings.Code : RandomCode() };
             record.Allowed.Add(player.userID);
             if (CreateHeliLock(heli, record) == null) return false;
 
-            player.inventory.Take(null, _codeLockItemId, 1, true);
+            item.UseItem(1);
             Save();
             Reply(player, "Heli.Fitted", record.Code);
             return true;
@@ -914,13 +991,14 @@ namespace Oxide.Plugins
 
         private CodeLock CreateHeliLock(PlayerHelicopter heli, HeliLockRecord record)
         {
-            CodeLock codeLock = GameManager.server.CreateEntity(CodeLockPrefab) as CodeLock;
+            CodeLock codeLock = GameManager.server.CreateEntity(string.IsNullOrEmpty(record.Prefab) ? CodeLockPrefab : record.Prefab) as CodeLock;
             if (codeLock == null) return null;
 
             codeLock.SetParent(heli);
             codeLock.transform.localPosition = HeliLockPosition(heli);
             codeLock.transform.localRotation = HeliLockRotation(heli);
             codeLock.OwnerID = record.Owner;
+            codeLock.skinID = record.Skin;
             codeLock.code = record.Code;
             codeLock.hasCode = record.Code.Length != 0;
             codeLock.guestCode = record.GuestCode;
@@ -1016,6 +1094,8 @@ namespace Oxide.Plugins
                 CodeLock codeLock = BaseNetworkable.serverEntities.Find(new NetworkableId(pair.Value.LockId)) as CodeLock;
                 if (codeLock == null || codeLock.IsDestroyed) continue;
                 HeliLockRecord record = pair.Value;
+                record.Prefab = codeLock.PrefabName;
+                record.Skin = codeLock.skinID;
                 record.Code = codeLock.hasCode ? codeLock.code : string.Empty;
                 record.GuestCode = codeLock.hasGuestCode ? codeLock.guestCode : string.Empty;
                 record.Locked = codeLock.IsLocked();
@@ -1097,8 +1177,11 @@ namespace Oxide.Plugins
             else if (codeLock.OwnerID != player.userID) Reply(player, "Heli.NotYours");
             else
             {
+                // Read before the lock is destroyed, so the player gets back the version that was fitted.
+                ItemDefinition fitted = ItemOfLock(codeLock);
+                ulong skin = codeLock.skinID;
                 codeLock.Kill();
-                Item item = ItemManager.CreateByItemID(_codeLockItemId, 1);
+                Item item = fitted != null ? ItemManager.Create(fitted, 1, skin) : null;
                 if (item != null) player.GiveItem(item);
                 Reply(player, "Heli.Removed");
             }
