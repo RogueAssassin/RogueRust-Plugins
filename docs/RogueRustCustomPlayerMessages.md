@@ -1,6 +1,6 @@
 # RogueRust Custom Player Messages
 
-**Version:** `3.1.10`  
+**Version:** `3.1.11`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -10,6 +10,7 @@ Custom connect/disconnect messages and public player-list commands powered by Ro
 
 ## Recent Changes
 
+- **3.1.11:** Saving a newly looked-up country during play no longer waits for the disk on the server's main thread.
 - **3.1.9:** The first join after a load now really is fast. 3.1.8 warmed the plugin's own code, but most of the 23 ms was Oxide's chat formatter, which every broadcast goes through and which builds its tables the first time it is used. The formatter and the player language lookup now run once while the plugin loads, with nothing sent.
 - **3.1.8:** The first join after the plugin loads no longer takes about 20 ms. The join code now runs once while the plugin loads, so Mono compiles it then instead of during a player's connect.
 - **3.1.7:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: the admin group gets `roguerustcustomplayermessages.admin`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.

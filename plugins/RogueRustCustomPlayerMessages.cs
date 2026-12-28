@@ -11,7 +11,7 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.10")]
+    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.11")]
     [Description("Custom connect/disconnect messages and public player-list commands powered by RogueRust.")]
     public sealed class RogueRustCustomPlayerMessages : RogueRustPlugin
     {
@@ -27,9 +27,9 @@ namespace Oxide.Plugins
         private const string DefaultLanguage = "en";
         private const string DefaultCountryLookupUrl = "http://ip-api.com/json/{0}?fields=status,message,country,countryCode";
 
-        private const string PluginVersion = "3.1.10";
+        private const string PluginVersion = "3.1.11";
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 10);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 11);
 
         private Configuration _config;
         private CountryCacheStore _cacheStore;
@@ -478,7 +478,7 @@ namespace Oxide.Plugins
             _cacheDirty = true;
             _failedCountryLookups.Remove(cacheKey);
 
-            Debounce("country-cache-save", TimeSpan.FromSeconds(2), SaveCountryCache);
+            Debounce("country-cache-save", TimeSpan.FromSeconds(2), SaveCountryCacheInBackground);
             CompleteCountryLookup(cacheKey, country, false);
         }
 
