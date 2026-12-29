@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.5.5")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.6.0")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.5.5";
+    private const string PluginVersion = "1.6.0";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 5);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -539,6 +539,15 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         ShowRandomGameTip(RogueWorldEventType.CargoShip, _config.GameTips.CargoShip);
     }
 
+    private static string EventTypeName(RogueWorldEventType type) => type switch
+    {
+        RogueWorldEventType.CargoPlane => "Cargo Plane",
+        RogueWorldEventType.PatrolHelicopter => "Patrol Helicopter",
+        RogueWorldEventType.Chinook => "Chinook",
+        RogueWorldEventType.CargoShip => "Cargo Ship",
+        _ => type.ToString()
+    };
+
     private void ShowRandomGameTip(RogueWorldEventType type, GameTipSettings settings)
     {
         if (!_config.GameTips.Enabled || settings == null || !settings.Enabled ||
@@ -569,6 +578,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         if (string.IsNullOrWhiteSpace(message))
             return;
 
+        message = $"({EventTypeName(type)}) {message}";
         if (!string.IsNullOrWhiteSpace(_config.GameTips.Prefix))
             message = $"{_config.GameTips.Prefix} {message}";
 
@@ -998,10 +1008,20 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     private void MigrateConfiguration(VersionNumber loadedVersion)
     {
-        // The GameTip repair below belongs to the 1.3.0 upgrade. Running it on every later version
-        // would put back default messages an administrator has since removed.
-        if (loadedVersion >= new VersionNumber(1, 3, 0))
+        // Each step runs only when upgrading past the version that introduced it. Running one on every
+        // later load would put back default messages an administrator has since removed.
+        if (loadedVersion >= new VersionNumber(1, 6, 0))
             return;
+
+        if (loadedVersion >= new VersionNumber(1, 3, 0))
+        {
+            // 1.6.0 adds only its new messages, so defaults removed earlier stay removed.
+            MergeGameTipDefaults(_config.GameTips?.CargoPlane, new GameTipSettings { Messages = new List<string>(GameTipConfiguration.AddedCargoPlaneMessages) });
+            MergeGameTipDefaults(_config.GameTips?.PatrolHelicopter, new GameTipSettings { Messages = new List<string>(GameTipConfiguration.AddedPatrolHelicopterMessages) });
+            MergeGameTipDefaults(_config.GameTips?.Chinook, new GameTipSettings { Messages = new List<string>(GameTipConfiguration.AddedChinookMessages) });
+            MergeGameTipDefaults(_config.GameTips?.CargoShip, new GameTipSettings { Messages = new List<string>(GameTipConfiguration.AddedCargoShipMessages) });
+            return;
+        }
 
         // v1.3.0 repairs the old JSON.NET list-population duplication and expands the built-in
         // announcement pools. Existing administrator messages are preserved; new defaults are
@@ -1732,9 +1752,105 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         [JsonProperty("Cargo Ship")]
         public GameTipSettings CargoShip = CreateCargoShipDefaults();
 
+        internal static readonly string[] AddedCargoPlaneMessages =
+        {
+            "Look up. That hum is either loot or trouble, and usually both.",
+            "A cargo plane is inbound. Time to pretend you were going that way anyway.",
+            "Fresh supplies overhead. The furnace can babysit itself.",
+            "Somebody ordered an airdrop. Nobody agrees who.",
+            "Cargo plane approaching. Your scrap run just became a side quest.",
+            "Incoming crate. Stand underneath it at your own risk.",
+            "The plane is here. So is everyone with a bolty and free time.",
+            "Airdrop on the way. Bring a bag, keep your expectations small.",
+            "Parachute incoming, slowest delivery you will ever fight over.",
+            "Cargo plane spotted. Now would be a great time to own a horse.",
+            "Loot is airborne. Your teammate is already asking where it landed.",
+            "The sky courier has no return address.",
+            "Airdrop inbound. Red smoke, red mist, same neighbourhood.",
+            "A crate is about to become the most popular thing on the map.",
+            "Cargo plane overhead. Somewhere a furnace base just emptied out.",
+            "Supplies incoming. Check your bandages before your optimism.",
+            "That is not a bird. That is a chance to lose your kit.",
+            "Free delivery, expensive collection.",
+            "The plane never lands. The problems always do.",
+            "Air drop inbound. Act natural, then run."
+        };
+
+        internal static readonly string[] AddedPatrolHelicopterMessages =
+        {
+            "Patrol heli inbound. Holster it or explain it to the minigun.",
+            "Hear that? Your roof just booked an appointment.",
+            "The patrol helicopter is out. Indoors is a lovely place to be.",
+            "Armed and outside is a bold way to spend the next few minutes.",
+            "Heli overhead. The farm can wait, you cannot respawn your pride.",
+            "Incoming rotors. Close the doors and count the sheet metal.",
+            "The patrol heli has opinions about your rifle.",
+            "Somewhere a compound is about to get very well ventilated.",
+            "Patrol helicopter spotted. Roof turtles, assume the position.",
+            "Heli inbound. Those are not friendly fireworks.",
+            "The airborne grumpy box is doing its rounds.",
+            "Bring meds, or bring a very good hiding spot.",
+            "It circles. It waits. It remembers your gun.",
+            "Patrol heli inbound. Clans are counting rockets, solos are counting exits.",
+            "Weather report: scattered rockets with a high chance of fire.",
+            "The helicopter would like a word about that L96.",
+            "Take the low road, preferably the one under a ceiling.",
+            "Heli on patrol. The crates it drops are not a gift, they are a dare.",
+            "Rotors incoming. Your scrap heli is not the same thing, do not say hello.",
+            "Patrol helicopter approaching. Act like a rock, convincingly."
+        };
+
+        internal static readonly string[] AddedChinookMessages =
+        {
+            "Chinook in the air. Watch where it dips.",
+            "The CH47 is shopping for a monument to ruin.",
+            "Twin rotors inbound. A locked crate is looking for new friends.",
+            "Chinook overhead. Start your timers and your grudges.",
+            "The scientists are doing a delivery run. Tipping is not advised.",
+            "CH47 spotted. Follow it quietly, or loudly and briefly.",
+            "A crate is coming down and it takes its time opening.",
+            "Chinook inbound. Fifteen minutes of guarding a box, what could go wrong.",
+            "The loot chopper is in. Bring a wall kit and patience.",
+            "CH47 approaching. Monument residents, you have visitors.",
+            "Heavy rotors. Heavier consequences.",
+            "Chinook on the move. Binoculars out, voices down.",
+            "The hackable crate club is meeting shortly.",
+            "Somebody is about to hold a monument for exactly four minutes.",
+            "CH47 inbound. The door gunners did not come to chat.",
+            "Crate drop imminent. Cover is more valuable than the loot.",
+            "Chinook spotted. Every third party just got an invitation.",
+            "The big bird is laying a locked egg.",
+            "Incoming CH47. Counter it, loot it, or wave from a safe distance.",
+            "Rotors times two, trouble times ten."
+        };
+
+        internal static readonly string[] AddedCargoShipMessages =
+        {
+            "Ship on the horizon. Dust off the boat.",
+            "Cargo Ship in local waters. The crates will not loot themselves.",
+            "A long grey shape offshore is full of short tempers.",
+            "Cargo is sailing. Fuel up before you show up.",
+            "The ship is here. Scientists are polishing their railings and aim.",
+            "Sea event live. Bring a ladder mindset, not an actual ladder.",
+            "Cargo Ship spotted. Board late and meet everyone who boarded early.",
+            "Offshore and armed. Approach from the side they are not watching.",
+            "The tide brought loot. It also brought a crew.",
+            "Cargo Ship inbound. Kayak users, we admire you.",
+            "A floating crate farm has arrived. Harvest carefully.",
+            "Ship ahoy. Keep your head below the containers.",
+            "Cargo is circling. So are the boats pretending to fish.",
+            "Locked crates on deck, unlocked drama in the hold.",
+            "Cargo Ship is up. Leave the good kit at home, or do not and be interesting.",
+            "The horn you hear is the server calling you to sea.",
+            "Cargo Ship approaching. It will leave, with or without your loot.",
+            "Containers everywhere, and someone behind every one.",
+            "Sea legs required. Survival instincts optional.",
+            "The ship has arrived. The escape boat is the real objective."
+        };
+
         public static GameTipSettings CreateCargoPlaneDefaults() => new()
         {
-            Messages = new List<string>
+            Messages = new List<string>(AddedCargoPlaneMessages)
             {
                 "Keep your eyes on the sky — a cargo plane is inbound.",
                 "A cargo plane has entered the airspace. Suddenly everyone is an aviation expert.",
@@ -1801,7 +1917,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
         public static GameTipSettings CreatePatrolHelicopterDefaults() => new()
         {
-            Messages = new List<string>
+            Messages = new List<string>(AddedPatrolHelicopterMessages)
             {
                 "Take cover — the patrol helicopter is hunting.",
                 "Patrol helicopter inbound. That AK suddenly feels a little too visible.",
@@ -1868,7 +1984,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
         public static GameTipSettings CreateChinookDefaults() => new()
         {
-            Messages = new List<string>
+            Messages = new List<string>(AddedChinookMessages)
             {
                 "CH47 Chinook inbound — watch for a crate drop.",
                 "Heavy rotors overhead — the Chinook brought loot and absolutely no guarantees.",
@@ -1935,7 +2051,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
         public static GameTipSettings CreateCargoShipDefaults() => new()
         {
-            Messages = new List<string>
+            Messages = new List<string>(AddedCargoShipMessages)
             {
                 "Cargo Ship spotted offshore — prepare for a fight.",
                 "A Cargo Ship has entered the waters around the island. Boats suddenly have somewhere important to be.",
