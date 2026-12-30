@@ -2,7 +2,7 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.9.3`  
+**Version:** `1.10.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.94 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.10.0:** Bases can be built on steeper ground: `Largest Height Difference Under A Terraced Base` now defaults to 6 m (was 3.5 m), and a config still on 3.5 is raised once. A new base also keeps away from the last 12 spots (`Keep This Far From Recent Raid Base Spots`, 400 m), unless nowhere else can be found, and each search tries more places.
 - **1.9.3:** Looking for a place for a new base is spread over server ticks, so a built-up map no longer causes a hitch while it searches. A base can take a few seconds to appear, and if no place is found the reason follows the first reply.
 - **1.9.2:** Tells other plugins when a base appears or is looted, which RogueRustDiscordFeed uses.
 - **1.9.1:** On the map, Hard is now a brighter orange and Expert a deep red, so the two are easy to tell apart (an existing config still on the old colours is updated). Every player sees each base's difficulty colour on the map once they wake up: green Easy, yellow Medium, orange Hard, red Expert. A slow loader could miss it before.

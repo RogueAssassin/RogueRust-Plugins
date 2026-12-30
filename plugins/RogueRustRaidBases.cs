@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.9.3")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.10.0")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.9.3";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 9, 3);
+        private const string PluginVersion = "1.10.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 10, 0);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 94);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -137,7 +137,8 @@ namespace Oxide.Plugins
             [JsonProperty("Keep This Far From The Map Edge (Metres)")] public float FromEdge = 200f;
             [JsonProperty("Largest Height Difference Under A Flat Base (Metres)")] public float Flatness = 1.5f;
             [JsonProperty("Build In Terraces On Sloping Ground")] public bool Terraces = true;
-            [JsonProperty("Largest Height Difference Under A Terraced Base (Metres)")] public float TerraceHeight = 3.5f;
+            [JsonProperty("Largest Height Difference Under A Terraced Base (Metres)")] public float TerraceHeight = 6f;
+            [JsonProperty("Keep This Far From Recent Raid Base Spots (Metres, 0 = Off)")] public float FromRecent = 400f;
             [JsonProperty("Terrace Step (Metres, Ground Is Followed In Steps Of This Size)")] public float TerraceStep = 1f;
         }
 
@@ -429,6 +430,7 @@ namespace Oxide.Plugins
             schedule.Overtime = Mathf.Clamp(schedule.Overtime, 0f, 1440f);
             schedule.LootedMinutes = Mathf.Clamp(schedule.LootedMinutes, 0f, 120f);
             _config.Location.TerraceHeight = Mathf.Clamp(_config.Location.TerraceHeight, 0f, 12f);
+            _config.Location.FromRecent = Mathf.Clamp(_config.Location.FromRecent, 0f, 1500f);
             _config.Location.TerraceStep = Mathf.Clamp(_config.Location.TerraceStep, 0.5f, 3f);
             foreach (Tier tier in _config.Tiers)
             {
@@ -540,6 +542,9 @@ namespace Oxide.Plugins
                     if (tier.Name == "Hard" && tier.Colour == "#F26B21") tier.Colour = "#FF9100";
                     if (tier.Name == "Expert" && tier.Colour == "#D32F2F") tier.Colour = "#8B0000";
                 }
+            // 1.10.0 lets bases onto steeper ground. A limit you chose yourself is kept.
+            if (_config.Version < new VersionNumber(1, 10, 0) && Mathf.Approximately(_config.Location.TerraceHeight, 3.5f))
+                _config.Location.TerraceHeight = 6f;
             if (_config.Version < CurrentVersion) _config.Version = CurrentVersion;
             SaveConfigIfChanged(_config, JsonConvert.SerializeObject(_config, Config.Settings), CurrentVersion);
         }
@@ -682,13 +687,43 @@ namespace Oxide.Plugins
             return new StructureSiteRequest
             {
                 Reach = reach, FromEdge = place.FromEdge, FromBases = place.FromBases, FromPlayers = place.FromPlayers,
-                Flatness = place.Flatness, TerraceHeight = place.Terraces ? place.TerraceHeight : 0f, TerraceStep = place.TerraceStep, Attempts = 150
+                Flatness = place.Flatness, TerraceHeight = place.Terraces ? place.TerraceHeight : 0f, TerraceStep = place.TerraceStep, Attempts = 400
             };
         }
 
         #endregion
 
         #region Building
+
+        // Where the last bases stood, newest last, so the next one is built somewhere else. Kept across restarts.
+        private const string RecentKey = "RogueRustRaidBases/recent_spots";
+        private const int RecentRemembered = 12;
+        private RecentSpots _recent;
+
+        private sealed class RecentSpots
+        {
+            public List<float[]> Spots = new List<float[]>();
+        }
+
+        private RecentSpots Recent => _recent ?? (_recent = LoadData(RecentKey, () => new RecentSpots()) ?? new RecentSpots());
+
+        private bool NearRecent(Vector3 position)
+        {
+            float limit = _config.Location.FromRecent * _config.Location.FromRecent;
+            foreach (float[] spot in Recent.Spots)
+            {
+                float x = spot[0] - position.x, z = spot[1] - position.z;
+                if (x * x + z * z < limit) return true;
+            }
+            return false;
+        }
+
+        private void Remember(Vector3 position)
+        {
+            Recent.Spots.Add(new[] { position.x, position.z });
+            while (Recent.Spots.Count > RecentRemembered) Recent.Spots.RemoveAt(0);
+            SaveData(RecentKey, Recent);
+        }
 
         // Looking for a site can take thousands of surveys on a built-up map, so only this much of each tick goes on it.
         private const int SearchMilliseconds = 2;
@@ -746,7 +781,10 @@ namespace Oxide.Plugins
                         int surveys = wantedSite.Attempts;
                         wantedSite.Attempts = 1;
                         bool found = false;
-                        while (surveys-- > 0 && !(found = Rogue.Structures.TryFindSite(wantedSite, out site)))
+                        // Somewhere new is insisted on for the first three quarters of the surveys; after that any good place will do.
+                        int anywhere = surveys / 4;
+                        while (surveys-- > 0 && !(found = Rogue.Structures.TryFindSite(wantedSite, out site) &&
+                                                           (surveys < anywhere || !NearRecent(site.Position))))
                         {
                             if (System.Diagnostics.Stopwatch.GetTimestamp() - started < budget) continue;
                             yield return true;
@@ -765,6 +803,7 @@ namespace Oxide.Plugins
                     resolved.OuterBoxes = request.OuterBoxes;
                     resolved.Traps = request.Traps;
                     resolved.Turrets = request.Turrets;
+                    Remember(site.Position);
                     Raise(resolved, variant, site, plan);
                     yield break;
                 }
