@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustEventDirector", "RogueAssassin", "1.6.0")]
+[Info("RogueRustEventDirector", "RogueAssassin", "1.7.0")]
 [Description("Performance-focused world event scheduling and CH47 crate direction powered by RogueRust.")]
 public sealed class RogueRustEventDirector : RogueRustPlugin
 {
@@ -19,9 +19,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     [RoguePermission(Default = RoguePermissionLevel.Admin)]
     private const string AdminPermission = "roguerusteventdirector.admin";
 
-    private const string PluginVersion = "1.6.0";
+    private const string PluginVersion = "1.7.0";
 
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 7, 0);
 
     private const string CargoPlanePrefab = "assets/prefabs/npc/cargo plane/cargo_plane.prefab";
     private const string PatrolHelicopterPrefab = "assets/prefabs/npc/patrol helicopter/patrolhelicopter.prefab";
@@ -30,12 +30,18 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     private const ulong OwnedChinookTag = 7656119864121471UL;
     private const string CargoShipPrefab = "assets/content/vehicles/boats/cargoship/cargoshiptest.prefab";
 
+    private const string SantaSleighPrefab = "assets/prefabs/misc/xmas/sleigh/santasleigh.prefab";
+    private const string GiftRefillPrefab = "assets/prefabs/misc/xmas/xmasrefill.prefab";
+    private const string HalloweenHuntPrefab = "assets/prefabs/misc/halloween/halloweenhunt.prefab";
+    private const string EggHuntPrefab = "assets/prefabs/misc/easter/egghunt.prefab";
+
     private readonly HashSet<ulong> _scheduledChinooks = new();
     private readonly Dictionary<ulong, int> _chinookDropAttempts = new();
     private readonly System.Random _random = new();
     private DateTime _lastManagedSpawnUtc = DateTime.MinValue;
     private readonly Dictionary<RogueWorldEventType, int> _lastGameTipIndexes = new();
 
+    private readonly List<Action> _themeRestores = new();
     private CargoShip? _pendingShip;
     private int _blockedVanillaEvents;
     private BradleySpawner? _heldSpawner;
@@ -85,6 +91,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
     private void OnServerInitialized()
     {
+        ApplyThemes();
         EnsureSchedules();
         LogInformation("Events", "Vanilla spawns disabled for: " + DescribeDisabledVanilla() + ".");
 
@@ -116,6 +123,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
             pending.Kill();
 
         ReleaseVanillaBradley();
+        RestoreThemes();
         RemoveAllMarkers();
         SaveState();
         _scheduledChinooks.Clear();
@@ -145,6 +153,12 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         if (path.Length == 0)
             return null;
 
+        if (IsSwitchedOffThemeEvent(path))
+        {
+            _blockedVanillaEvents++;
+            return true;
+        }
+
         // Match the exact prefab each vanilla event spawns. A loose word match ("ship", "plane") could
         // also swallow an unrelated event added by a later game update.
         EventSettings? settings =
@@ -168,6 +182,66 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
 
         ScheduleChinookDrop(chinook);
         return false;
+    }
+
+    private bool IsSwitchedOffThemeEvent(string path)
+    {
+        ThemeSettings themes = _config.Themes;
+        return (themes.Christmas.IsOff && (IsPrefab(path, SantaSleighPrefab) || IsPrefab(path, GiftRefillPrefab))) ||
+               (themes.Halloween.IsOff && IsPrefab(path, HalloweenHuntPrefab)) ||
+               (themes.Easter.IsOff && IsPrefab(path, EggHuntPrefab));
+    }
+
+    // "Game" leaves every value alone. The others set the game's own switches, and the values found beforehand
+    // are put back when the plugin unloads.
+    private void ApplyThemes()
+    {
+        ChristmasSettings christmas = _config.Themes.Christmas;
+        if (christmas.IsOff)
+        {
+            Override(() => ConVar.XMas.enabled, value => ConVar.XMas.enabled = value, false);
+            Override(() => XmasDungeon.xmaspopulation, value => XmasDungeon.xmaspopulation = value, 0f);
+        }
+        else if (christmas.IsOn)
+        {
+            Override(() => ConVar.XMas.enabled, value => ConVar.XMas.enabled = value, true);
+            Override(() => ConVar.XMas.giftsPerPlayer, value => ConVar.XMas.giftsPerPlayer = value, christmas.GiftsPerPlayer);
+            Override(() => ConVar.XMas.spawnRange, value => ConVar.XMas.spawnRange = value, christmas.GiftSpawnRange);
+            Override(() => XmasDungeon.xmaspopulation, value => XmasDungeon.xmaspopulation = value, christmas.DungeonPopulation);
+            Override(() => XmasDungeon.xmaslifetime, value => XmasDungeon.xmaslifetime = value, christmas.DungeonLifetimeSeconds);
+        }
+
+        HalloweenSettings halloween = _config.Themes.Halloween;
+        if (halloween.IsOff || halloween.IsOn)
+        {
+            bool on = halloween.IsOn;
+            Override(() => ConVar.Halloween.enabled, value => ConVar.Halloween.enabled = value, on);
+            Override(() => ConVar.Halloween.murdererpopulation, value => ConVar.Halloween.murdererpopulation = value,
+                on ? halloween.MurdererPopulation : 0f);
+            Override(() => ConVar.Halloween.scarecrowpopulation, value => ConVar.Halloween.scarecrowpopulation = value,
+                on ? halloween.ScarecrowPopulation : 0f);
+            Override(() => HalloweenDungeon.population, value => HalloweenDungeon.population = value,
+                on ? halloween.DungeonPopulation : 0f);
+            if (on)
+                Override(() => HalloweenDungeon.lifetime, value => HalloweenDungeon.lifetime = value, halloween.DungeonLifetimeSeconds);
+        }
+
+        LogInformation("Themes", "Christmas: " + christmas.Mode + ", Halloween: " + halloween.Mode +
+                                 ", Easter: " + _config.Themes.Easter.Mode + ".");
+    }
+
+    private void Override<T>(Func<T> read, Action<T> write, T value)
+    {
+        T before = read();
+        _themeRestores.Add(() => write(before));
+        write(value);
+    }
+
+    private void RestoreThemes()
+    {
+        for (int index = _themeRestores.Count - 1; index >= 0; index--)
+            _themeRestores[index]();
+        _themeRestores.Clear();
     }
 
     private string DescribeDisabledVanilla()
@@ -578,7 +652,7 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         if (string.IsNullOrWhiteSpace(message))
             return;
 
-        message = $"({EventTypeName(type)}) {message}";
+        message = $"<color={settings.Colour}>({EventTypeName(type)})</color> {message}";
         if (!string.IsNullOrWhiteSpace(_config.GameTips.Prefix))
             message = $"{_config.GameTips.Prefix} {message}";
 
@@ -1098,6 +1172,19 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         NormalizeGameTips(_config.GameTips.Chinook);
         NormalizeGameTips(_config.GameTips.CargoShip);
 
+        NormalizeColour(_config.GameTips.CargoPlane, "#4fc3f7");
+        NormalizeColour(_config.GameTips.PatrolHelicopter, "#ff5252");
+        NormalizeColour(_config.GameTips.Chinook, "#81c784");
+        NormalizeColour(_config.GameTips.CargoShip, "#c792ff");
+
+        _config.Themes ??= new ThemeSettings();
+        _config.Themes.Christmas ??= new ChristmasSettings();
+        _config.Themes.Halloween ??= new HalloweenSettings();
+        _config.Themes.Easter ??= new ThemeMode();
+        NormalizeMode(_config.Themes.Christmas);
+        NormalizeMode(_config.Themes.Halloween);
+        NormalizeMode(_config.Themes.Easter);
+
         _config.Chinook.DropDirector ??= new DropDirectorSettings();
         DropDirectorSettings drop = _config.Chinook.DropDirector;
         drop.InitialDelaySeconds = Math.Max(0d, drop.InitialDelaySeconds);
@@ -1109,6 +1196,16 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         drop.MaximumAttempts = Math.Max(1, drop.MaximumAttempts);
         drop.Monuments ??= new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
     }
+
+    private static void NormalizeColour(GameTipSettings settings, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(settings.Colour))
+            settings.Colour = fallback;
+    }
+
+    // Anything that is not a clear "Off" or "On" leaves the game alone.
+    private static void NormalizeMode(ThemeMode theme) =>
+        theme.Mode = theme.IsOff ? "Off" : theme.IsOn ? "On" : "Game";
 
     private static void NormalizeGameTips(GameTipSettings settings)
     {
@@ -1529,8 +1626,66 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
         [JsonProperty("GameTip Announcements", Order = 70)]
         public GameTipConfiguration GameTips = new();
 
+        [JsonProperty("Themed Events", Order = 75)]
+        public ThemeSettings Themes = new();
+
         [JsonProperty("Version (DO NOT CHANGE)", Order = int.MaxValue)]
         public VersionNumber Version = CurrentVersion;
+    }
+
+    public sealed class ThemeSettings
+    {
+        [JsonProperty("Christmas")]
+        public ChristmasSettings Christmas = new();
+
+        [JsonProperty("Halloween")]
+        public HalloweenSettings Halloween = new();
+
+        [JsonProperty("Easter")]
+        public ThemeMode Easter = new();
+    }
+
+    public class ThemeMode
+    {
+        [JsonProperty("Mode (Game, Off, On)", Order = -10)]
+        public string Mode = "Game";
+
+        [JsonIgnore]
+        public bool IsOff => string.Equals(Mode?.Trim(), "Off", StringComparison.OrdinalIgnoreCase);
+
+        [JsonIgnore]
+        public bool IsOn => string.Equals(Mode?.Trim(), "On", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The numbers below are the game's own defaults and are only used while Mode is "On".
+    public sealed class ChristmasSettings : ThemeMode
+    {
+        [JsonProperty("Gifts Per Player")]
+        public int GiftsPerPlayer = 2;
+
+        [JsonProperty("Gift Spawn Range (Metres)")]
+        public float GiftSpawnRange = 40f;
+
+        [JsonProperty("Gingerbread Dungeon Population")]
+        public float DungeonPopulation = 1.5f;
+
+        [JsonProperty("Gingerbread Dungeon Lifetime Seconds")]
+        public float DungeonLifetimeSeconds = 1200f;
+    }
+
+    public sealed class HalloweenSettings : ThemeMode
+    {
+        [JsonProperty("Murderer Population")]
+        public float MurdererPopulation;
+
+        [JsonProperty("Scarecrow Population")]
+        public float ScarecrowPopulation;
+
+        [JsonProperty("Portal Dungeon Population")]
+        public float DungeonPopulation;
+
+        [JsonProperty("Portal Dungeon Lifetime Seconds")]
+        public float DungeonLifetimeSeconds = 600f;
     }
 
     public sealed class PlacementSettings
@@ -2121,6 +2276,9 @@ public sealed class RogueRustEventDirector : RogueRustPlugin
     {
         [JsonProperty("Enabled")]
         public bool Enabled = true;
+
+        [JsonProperty("Event Type Colour")]
+        public string? Colour;
 
         [JsonProperty("Messages")]
         public List<string> Messages = new();

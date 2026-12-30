@@ -1,6 +1,6 @@
 # RogueRust Event Director
 
-**Version:** `1.6.0`  
+**Version:** `1.7.0`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -26,6 +26,7 @@ Performance-focused world-event scheduling and CH47 crate direction powered by R
 
 ## Recent Changes
 
+- **1.7.0:** The event type in an announcement has its own colour for each event. New `Themed Events` settings can switch Christmas, Halloween and Easter off.
 - **1.6.0:** Event announcements now name the event type, such as `[EVENT] (Chinook) ...`, and each of the four message lists gains 20 new messages. An existing config receives the new messages once; removed or custom messages are not touched.
 - **1.5.5:** The Bradley circle is now purple, so it is not mistaken for an Expert raid base, and a player who joins or respawns now sees the circle colours. Bradley now returns 30 to 60 minutes after it is destroyed, and the game's own respawn is off by default so only this schedule brings it back. An existing config keeps its values; to change it, set Bradley's `Disable Vanilla Spawns` to `true`, the minimum interval to `1800` and the maximum to `3600`. The Cargo Ship default is now 45 to 90 minutes (`2700` and `5400`).
 - **1.5.4:** The Bradley wait now starts when the Launch Site Bradley is destroyed. Before, a new one could arrive within a couple of minutes of a kill, leaving no time to loot.
@@ -161,11 +162,22 @@ The Bradley marker follows every Bradley on the map, including ones spawned by o
 - **Enabled** — master switch for managed-event GameTips.
 - **Display Seconds** — how long the announcement remains visible.
 - **Prefix** — optional text prepended to each selected message.
+- **Event Type Colour** — per event, the colour of the `(Cargo Plane)` part: blue for Cargo Plane, red for Patrol Helicopter, green for CH47 and purple for Cargo Ship by default.
 - Every announcement shows its event type after the prefix, for example `[EVENT] (Cargo Plane) The message`.
 - Upgrading to 1.6.0 adds 20 new messages to each list once. Messages you removed or wrote yourself are left alone.
 - Cargo Plane, Patrol Helicopter, CH47 Chinook and Cargo Ship each have independent **Enabled** switches and randomized **Messages** lists.
 - The director avoids immediately repeating the same message for the same event when multiple messages are available.
 - Bradley intentionally does not receive randomized GameTips; its Launch Site behavior remains controlled separately.
+
+### Themed Events
+
+Each of Christmas, Halloween and Easter has a **Mode**:
+
+- **Game** (default): the plugin changes nothing.
+- **Off**: the theme's events are blocked. Christmas off stops the Santa sleigh, gift deliveries, gingerbread dungeons and Christmas spawn items. Halloween off also sets its scarecrow, murderer and portal dungeon populations to zero. Easter off blocks the egg hunt. Anything already in the world stays until the game removes it.
+- **On** (Christmas and Halloween): the game's switch is turned on and the values under the theme are applied. Christmas starts with the game's defaults. The Halloween populations are zero by default, so raise them to see anything. This does not start an event schedule the game is not already running. For Easter, **On** is the same as **Game**.
+
+Values the plugin changes are put back when it unloads.
 
 ## Default Configuration
 
