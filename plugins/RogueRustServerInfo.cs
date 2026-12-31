@@ -15,7 +15,7 @@ namespace Oxide.Plugins
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.5.0";
+        private const string PluginVersion = "1.6.0";
         private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
 
         // The panel is three documents so that only the part that changed is resent:
