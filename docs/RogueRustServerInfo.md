@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.5.0`  
+**Version:** `1.6.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.6.0:** The wake-up tip is centred and has a staff notice under it, set by `Staff Notice` under `Game Tip`. Leave it empty to hide it.
 - **1.5.0:** Adds links, such as a Discord invite, to the Information tab for players to copy.
 - **1.4.1:** Follows the recycler plugin's new name, RogueRustDeployableItems.
 - **1.4.0:** Adds Locker to the Features tab, and `/locker`, `/autolock`, `/autoclose` and `/teamaccess` to the command list. The Features tab and both command lists are now sorted A to Z (commands by name, features by title).

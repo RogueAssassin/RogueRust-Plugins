@@ -9,14 +9,14 @@ using Oxide.Ext.RogueRust.SDK;
 using Oxide.Game.Rust.Cui;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.5.0")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.6.0")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
         private const string PluginVersion = "1.5.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 0);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
 
         // The panel is three documents so that only the part that changed is resent:
         // the shell is drawn once when the panel opens, the navigation on a tab change,
@@ -124,6 +124,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("Message")]
             public string Message = "Type <color=#C4FF00>/info</color> to open the server menu and see what {server.name} offers.";
+
+            [JsonProperty("Staff Notice (under the message, \\n starts a new line; empty = off)")]
+            public string StaffNotice = "Our server staff load in with default player permissions.\nThey must log in via RCON to grant themselves their powers\nas everything is logged for any issues or enquiries.";
 
             [JsonProperty("Delay After Waking Up (Seconds)")]
             public float DelaySeconds = 4f;
@@ -700,7 +703,10 @@ namespace Oxide.Plugins
             ulong id = player.userID;
             if (!_tipVisible.Add(id)) return;
 
-            player.SendConsoleCommand("gametip.showgametip", Format(_config.GameTip.Message, player));
+            string tip = Format(_config.GameTip.Message, player);
+            if (!string.IsNullOrWhiteSpace(_config.GameTip.StaffNotice))
+                tip += "\n<size=12>" + Format(_config.GameTip.StaffNotice, player) + "</size>";
+            player.SendConsoleCommand("gametip.showgametip", "<align=center>" + tip + "</align>");
             timer.Once(_config.GameTip.DisplaySeconds, () =>
             {
                 if (!_tipVisible.Remove(id)) return;
