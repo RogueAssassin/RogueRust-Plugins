@@ -12,14 +12,14 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.8.1")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.8.2")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.8.1";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 1);
+        private const string PluginVersion = "1.8.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 2);
 
         // The menu is three layers so that only the part that changed is resent: the backdrop is drawn once
         // when the menu opens, the bars on a tab or category change, and the content with them.
@@ -295,9 +295,15 @@ namespace Oxide.Plugins
             const string Crash = "RogueRustHeliCrash";
             const string Building = "RogueRustBuildingManager";
             const string Recycler = "RogueRustDeployableItems";
+            const string Signs = "RogueRustSigns";
             return new List<CommandEntry>
             {
                 // Player commands
+                Entry(Signs, D, "Signs", "sign url", "/sign url <link> [side]", "Puts a web picture on the sign or frame you are looking at.", "roguerustsigns.url"),
+                // The one-line entry RogueRust registers, listed hidden so the three entries here replace it.
+                Entry(Signs, A, "Signs", "sign", "/sign url <link> | file <name> | list", "Sign pictures.", "", false),
+                Entry(Signs, A, "Signs", "sign file", "/sign file <name> [side]", "Puts a picture from the server folder on a sign or frame.", "roguerustsigns.file"),
+                Entry(Signs, A, "Signs", "sign list", "/sign list", "Lists the pictures in the server folder.", "roguerustsigns.file"),
                 Entry(Info, D, "Server", "info", "/info", "Opens this server information panel."),
                 Entry(Info, D, "Server", "commands", "/commands", "Opens this panel on the command list."),
                 Entry(Restart, D, "Server", "serverrestart", "/serverrestart", "Shows the next scheduled server restart.", "roguerustserverrestarter.use"),
@@ -433,6 +439,7 @@ namespace Oxide.Plugins
             if (_config.Version < CurrentVersion)
             {
                 if (_config.Version < new VersionNumber(1, 8, 0)) AddNewDefaultLinks();
+                if (_config.Version < new VersionNumber(1, 8, 2)) AddSignCommands();
                 _config.Version = CurrentVersion;
             }
 
@@ -453,6 +460,19 @@ namespace Oxide.Plugins
             foreach (LinkEntry link in _config.Links)
                 if (link != null && !links.Contains(link)) links.Add(link);
             _config.Links = links;
+        }
+
+        // 1.8.2: /sign is listed as a link command for players and folder commands for admins, in place
+        // of the single admin entry that may already have been added automatically.
+        private void AddSignCommands()
+        {
+            _config.Commands.RemoveAll(entry => entry != null && NormalizeCommand(entry.Command) == "sign");
+            foreach (CommandEntry standard in DefaultCommands())
+            {
+                if (standard.Plugin != "RogueRustSigns") continue;
+                if (!_config.Commands.Exists(entry => entry != null && NormalizeCommand(entry.Command) == standard.Command))
+                    _config.Commands.Add(standard);
+            }
         }
 
         protected override void SaveConfig()
