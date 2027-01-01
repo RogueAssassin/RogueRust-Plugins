@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using HarmonyLib;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Ext.RogueRust.Plugins;
@@ -11,7 +12,7 @@ using Oxide.Ext.RogueRust.SDK;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.12")]
+    [Info("RogueRustCustomPlayerMessages", "RogueAssassin", "3.1.13")]
     [Description("Custom connect/disconnect messages and public player-list commands powered by RogueRust.")]
     public sealed class RogueRustCustomPlayerMessages : RogueRustPlugin
     {
@@ -27,9 +28,15 @@ namespace Oxide.Plugins
         private const string DefaultLanguage = "en";
         private const string DefaultCountryLookupUrl = "http://ip-api.com/json/{0}?fields=status,message,country,countryCode";
 
-        private const string PluginVersion = "3.1.12";
+        // The colours the game gives a chat name: owners and moderators, and everyone else.
+        private const string StaffNameColour = "#af5";
+        private const string PlayerNameColour = "#5af";
+        private const string NameColourPatchId = "RogueRustCustomPlayerMessages.StaffNameColour";
+        private Harmony _harmony;
 
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 12);
+        private const string PluginVersion = "3.1.13";
+
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(3, 1, 13);
 
         private Configuration _config;
         private CountryCacheStore _cacheStore;
@@ -71,6 +78,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("Use country code instead of country name")]
             public bool UseCountryCode = false;
+
+            [JsonProperty("Show staff chat names in the normal player colour")]
+            public bool HideStaffNameColour = false;
         }
 
         private sealed class CountryLookupSettings
@@ -217,7 +227,30 @@ namespace Oxide.Plugins
         {
             LoadLanguageFiles();
             LoadCountryCache();
+            if (_config.Messages.HideStaffNameColour)
+                ExecuteProtected(PatchStaffNameColour, "PatchStaffNameColour");
+        }
 
+        // The game colours owner and moderator chat names green. There is no hook or server setting for it, so
+        // the method that picks the colour is patched. Only the colour changes, not what staff can do.
+        private void PatchStaffNameColour()
+        {
+            var target = AccessTools.Method(typeof(ConVar.Chat), "GetNameColor");
+            if (target == null)
+            {
+                LogWarning("Chat", "The game's name colour method was not found; staff names keep their colour.");
+                return;
+            }
+
+            _harmony = new Harmony(NameColourPatchId);
+            _harmony.Patch(target, postfix: new HarmonyMethod(AccessTools.Method(typeof(RogueRustCustomPlayerMessages), nameof(UsePlayerNameColour))));
+            LogInformation("Chat", "Staff chat names are shown in the normal player colour.");
+        }
+
+        private static void UsePlayerNameColour(ref string __result)
+        {
+            if (__result == StaffNameColour)
+                __result = PlayerNameColour;
         }
 
         private void OnServerInitialized()
@@ -251,6 +284,8 @@ namespace Oxide.Plugins
         private void Unload()
         {
             _isUnloading = true;
+            _harmony?.UnpatchAll(NameColourPatchId);
+            _harmony = null;
             _pendingCountryLookups.Clear();
             _failedCountryLookups.Clear();
             SaveCountryCache();

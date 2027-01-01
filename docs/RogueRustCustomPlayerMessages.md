@@ -1,6 +1,6 @@
 # RogueRust Custom Player Messages
 
-**Version:** `3.1.12`  
+**Version:** `3.1.13`  
 **Author:** RogueAssassin  
 **Game:** Rust  
 **Frameworks:** Oxide / Carbon  
@@ -10,6 +10,7 @@ Custom connect/disconnect messages and public player-list commands powered by Ro
 
 ## Recent Changes
 
+- **3.1.13:** New setting `Show staff chat names in the normal player colour` (off by default). The game shows owner and moderator names in green in chat; with this on they show in the same blue as everyone else. Their powers and the server logs are unchanged.
 - **3.1.12:** The country lookup timing no longer includes the wait for the web service, so it no longer raises a false slow-plugin warning.
 - **3.1.11:** Saving a newly looked-up country during play no longer waits for the disk on the server's main thread.
 - **3.1.9:** The first join after a load now really is fast. 3.1.8 warmed the plugin's own code, but most of the 23 ms was Oxide's chat formatter, which every broadcast goes through and which builds its tables the first time it is used. The formatter and the player language lookup now run once while the plugin loads, with nothing sent.
@@ -28,6 +29,7 @@ Custom connect/disconnect messages and public player-list commands powered by Ro
 - Optional country name or country-code display on join
 - Country lookup caching and failed-request throttling
 - Privacy permission for hidden players
+- Optional normal chat name colour for owners and moderators
 - Admin visibility of hidden players
 - `/online`, `/players` and `/who` player-list commands
 - Legacy config, data and language migration
