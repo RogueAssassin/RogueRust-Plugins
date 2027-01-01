@@ -11,12 +11,12 @@ using Oxide.Ext.RogueRust.SDK;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRaidBases", "RogueAssassin", "1.10.0")]
+    [Info("RogueRustRaidBases", "RogueAssassin", "1.10.1")]
     [Description("Spawns tiered raid bases with defences and weighted loot for players to raid.")]
     public sealed class RogueRustRaidBases : RogueRustPlugin
     {
-        private const string PluginVersion = "1.10.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 10, 0);
+        private const string PluginVersion = "1.10.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 10, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 94);
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustraidbases.use";
@@ -722,7 +722,8 @@ namespace Oxide.Plugins
         {
             Recent.Spots.Add(new[] { position.x, position.z });
             while (Recent.Spots.Count > RecentRemembered) Recent.Spots.RemoveAt(0);
-            SaveData(RecentKey, Recent);
+            // Only a note of where bases have been, so a busy file must never stop one being built.
+            SaveDataInBackground(RecentKey, Recent);
         }
 
         // Looking for a site can take thousands of surveys on a built-up map, so only this much of each tick goes on it.

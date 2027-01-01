@@ -2,7 +2,7 @@
 
 > Tiered raid bases that appear around the map with locked doors, defences and weighted loot.
 
-**Version:** `1.10.0`  
+**Version:** `1.10.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.94 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.10.1:** A base still spawns when the file of recent spots is busy (for example held by antivirus or a backup). The file is now saved in the background and retried.
 - **1.10.0:** Bases can be built on steeper ground: `Largest Height Difference Under A Terraced Base` now defaults to 6 m (was 3.5 m), and a config still on 3.5 is raised once. A new base also keeps away from the last 12 spots (`Keep This Far From Recent Raid Base Spots`, 400 m), unless nowhere else can be found, and each search tries more places.
 - **1.9.3:** Looking for a place for a new base is spread over server ticks, so a built-up map no longer causes a hitch while it searches. A base can take a few seconds to appear, and if no place is found the reason follows the first reply.
 - **1.9.2:** Tells other plugins when a base appears or is looted, which RogueRustDiscordFeed uses.
