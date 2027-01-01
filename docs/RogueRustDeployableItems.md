@@ -2,7 +2,7 @@
 
 > Deployable items that players buy from merchants and place in their base: a customisable recycler, and the Test Generator.
 
-**Version:** `1.3.3`  
+**Version:** `1.4.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.83 or newer (4.4.87 for the Test Generator)
@@ -11,6 +11,9 @@
 
 ## Recent Changes
 
+- **1.4.2:** The recycler settings window is solid, so the loot screen no longer shows through it.
+- **1.4.1:** Close is on the recycler window itself, not in a bar across the screen.
+- **1.4.0:** The windows are restyled to match the `/info` menu. The recycler settings window now blurs the world behind it and has Close in a top bar.
 - **1.3.2:** The Test Generator is now a late-game purchase by default: 15,000 scrap, 5,000 low grade fuel and 20 sheet metal. The buy panel writes whole thousands as 15K so a long price fits. A price has to fit in a player's inventory, so keep the stacks in mind if you change it (scrap stacks to 1,000, low grade fuel to 500).
 - **1.3.1:** The Test Generator row needs RogueRust 4.4.87 or newer, which fixes item pictures that made the game client disconnect the player. On an older extension the shop shows the recycler only.
 - **1.3.0:** Adds the Test Generator to the buy panel as a second row. It has its own name, price, amount, picture, per-player limit (with higher limits by permission), floor rule and pick-up rule, all under `Test Generator` in the config. A placed generator is picked up by the plugin, so the item comes back marked and follows the same rules when placed again.

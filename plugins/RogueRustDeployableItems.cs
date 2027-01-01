@@ -7,15 +7,16 @@ using Oxide.Core;
 using Oxide.Ext.RogueRust;
 using Oxide.Ext.RogueRust.Plugins;
 using Oxide.Ext.RogueRust.SDK;
+using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustDeployableItems", "RogueAssassin", "1.3.3")]
+    [Info("RogueRustDeployableItems", "RogueAssassin", "1.4.2")]
     [Description("Recyclers that players buy from merchants, place in their base and customise.")]
     public sealed class RogueRustDeployableItems : RogueRustPlugin
     {
-        private const string PluginVersion = "1.3.3";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 3);
+        private const string PluginVersion = "1.4.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 4, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
         // Older extensions send item pictures with "skinid":0, which the game client cannot build; it disconnects the player.
         private static readonly VersionNumber ItemPictureExtension = new VersionNumber(4, 4, 87);
@@ -43,16 +44,21 @@ namespace Oxide.Plugins
         private const int AccessTeam = 1;
         private const int AccessBuilding = 2;
 
-        // The colours of the game's own shop windows: near-black panels, grey bars and rows, white text, an orange buy
-        // button, a red close button and the green stripe the shop puts beside a row.
-        private const string ColourWindow = "0.055 0.055 0.060 0.97";
-        private const string ColourHeader = "0.27 0.27 0.26 0.95";
-        private const string ColourButtonOff = "0.17 0.17 0.16 0.96";
-        private const string ColourActive = "0.43 0.57 0.17 1";
+        // The same colours and blur as the /info menu. The shop and the Settings button sit over the game's
+        // loot screen, so only the settings window blurs what is behind it.
+        private const string ColourWindow = "0.035 0.035 0.031 0.95";
+        private const string ColourHeader = "0 0 0 0.75";
+        // The settings window opens over the loot screen, so it is solid.
+        private const string ColourPopup = "0.035 0.035 0.031 1";
+        private const string ColourButtonOff = "0.12 0.12 0.114 0.85";
+        private const string ColourActive = "0.365 0.447 0.224 0.9";
         private const string ColourBrand = "0.95 0.42 0.12 1";
-        private const string ColourDanger = "0.78 0.10 0.12 1";
-        private const string ColourText = "0.95 0.95 0.93 1";
-        private const string ColourMuted = "0.72 0.72 0.70 1";
+        private const string ColourDanger = "0.69 0.24 0.18 1";
+        private const string ColourText = "0.89 0.86 0.81 1";
+        private const string ColourMuted = "0.55 0.53 0.49 1";
+        private const string ColourDimming = "0 0 0 0.45";
+        private const string BlurMaterial = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string UiBackdrop = "RogueRustDeployableItems.Backdrop";
 
         // The item categories a player can tell their recycler to leave alone.
         private static readonly ItemCategory[] KeepChoices =
@@ -769,8 +775,7 @@ namespace Oxide.Plugins
 
         private void CloseAll(BasePlayer player)
         {
-            _menuFor.Remove(player.userID);
-            DestroyUi(player, UiMenu);
+            CloseMenu(player);
             DestroyUi(player, UiShop);
             DestroyUi(player, UiButton);
         }
@@ -1087,15 +1092,17 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected || !_live.TryGetValue(id, out recycler) || recycler == null ||
                 !_data.Recyclers.TryGetValue(id, out record) || !Manages(player, record))
                 return;
+            // Drawn once, before the window, so redrawing the window keeps it on top.
+            if (!_menuFor.ContainsKey(player.userID)) DrawBackdrop(player);
             _menuFor[player.userID] = id;
 
             RogueUiDocument ui = CreateUi(UiMenu);
-            ui.Panel(UiMenu, "Overlay", new RogueUiRect("0.5 0.5", "0.5 0.5", "-282 -230", "282 245"), ColourWindow, true);
+            ui.Panel(UiMenu, "Overlay", new RogueUiRect("0.5 0.5", "0.5 0.5", "-282 -230", "282 245"), ColourPopup, true);
             ui.Panel("rrdr.header", UiMenu, Rect(0f, 0.90f, 1f, 1f), ColourHeader);
             ui.Panel("rrdr.stripe", UiMenu, Rect(0f, 0f, 0.008f, 0.90f), ColourActive);
             ui.Label("rrdr.title", "rrdr.header", Rect(0.03f, 0f, 0.85f, 1f), _config.Item.Name, 16, ColourText, "MiddleLeft");
             ui.Button("rrdr.close", "rrdr.header", Rect(0.93f, 0.18f, 0.98f, 0.82f), "×",
-                UiActionCallback(player, "close", () => { _menuFor.Remove(player.userID); DestroyUi(player, UiMenu); }), ColourDanger, 15);
+                UiActionCallback(player, "close", () => CloseMenu(player)), ColourButtonOff, 15);
 
             string[] access = { Message("Access.Owner", player), Message("Access.Team", player), Message("Access.Building", player) };
             Label(ui, "access", Message("Menu.Access", player), 0.80f);
@@ -1137,6 +1144,31 @@ namespace Oxide.Plugins
             Button(ui, player, "rotate", Rect(0.25f, 0.05f, 0.58f, 0.13f), Message("Menu.Rotate", player), ColourButtonOff, () => Rotate(player, id));
             Button(ui, player, "pickup", Rect(0.62f, 0.05f, 0.96f, 0.13f), Message("Menu.Pickup", player), ColourDanger, () => Pickup(player, id));
             ShowUi(player, ui);
+        }
+
+        // Blurs the world behind the settings window, as /info does.
+        private void DrawBackdrop(BasePlayer player)
+        {
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiElement
+            {
+                Name = UiBackdrop,
+                Parent = "Overlay",
+                DestroyUi = UiBackdrop,
+                Components =
+                {
+                    new CuiImageComponent { Color = ColourDimming, Material = BlurMaterial },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+                }
+            });
+            CuiHelper.AddUi(player, ui);
+        }
+
+        private void CloseMenu(BasePlayer player)
+        {
+            _menuFor.Remove(player.userID);
+            DestroyUi(player, UiMenu);
+            CuiHelper.DestroyUi(player, UiBackdrop);
         }
 
         private void Label(RogueUiDocument ui, string key, string text, float y)

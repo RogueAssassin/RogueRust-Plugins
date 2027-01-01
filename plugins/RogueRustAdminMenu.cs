@@ -23,12 +23,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins;
 
-[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.19")]
+[Info("RogueRustAdminMenu", "RogueAssassin", "2.5.21")]
 [Description("RogueRust Extension DLL advanced administration workspace with F1-style RogueUI, non-blocking workflows, DLL-backed diagnostics, bulk administration, advanced plugin/ConVar management, teleport return, inventory inspection, spectate, moderation notes, audit history and vanish.")]
 public sealed class RogueRustAdminMenu : RogueRustPlugin
 {
-    private const string PluginVersion = "2.5.19";
-    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 19);
+    private const string PluginVersion = "2.5.21";
+    private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 21);
     private const string Root = "RogueRustAdminMenu.Main";
     private const string Popup = "RogueRustAdminMenu.Popup";
     private const string Overlay = "RogueRustAdminMenu.Overlay";
@@ -635,7 +635,7 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
         CuiElementContainer ui = new();
         string panel = ui.Add(new CuiPanel
         {
-            Image = { Color = "0.035 0.038 0.040 0.94" },
+            Image = { Color = "0.035 0.035 0.031 0.9" },
             RectTransform = { AnchorMin = "0.835 0.935", AnchorMax = "0.985 0.982" }
         }, "Overlay", VanishHud);
         ui.Add(new CuiLabel
@@ -1056,22 +1056,25 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
 
     public sealed class UiTheme
     {
-        // RRAM CUIHelper parity palette: deep blue/black glass, cyan information and restrained orange branding.
-        public string Background { get; set; } = "0.008 0.020 0.028 0.94";
-        public string Sidebar { get; set; } = "0.012 0.030 0.040 0.94";
-        public string Surface { get; set; } = "0.018 0.045 0.056 0.96";
-        public string SurfaceAlt { get; set; } = "0.025 0.060 0.072 0.98";
-        public string Accent { get; set; } = "0.10 0.68 0.82 1";
-        public string AccentMuted { get; set; } = "0.035 0.095 0.115 0.96";
-        public string Success { get; set; } = "0.20 0.72 0.40 1";
-        public string Warning { get; set; } = "0.94 0.58 0.16 1";
-        public string Danger { get; set; } = "0.70 0.15 0.13 1";
-        public string Text { get; set; } = "0.92 0.95 0.96 1";
-        public string MutedText { get; set; } = "0.58 0.68 0.72 1";
+        // The same palette as the /info menu: dark glass, olive for what is selected and an orange brand accent.
+        public string Background { get; set; } = "0.035 0.035 0.031 0.94";
+        public string Sidebar { get; set; } = "0 0 0 0.35";
+        public string Surface { get; set; } = "0.095 0.095 0.09 0.85";
+        public string SurfaceAlt { get; set; } = "0.12 0.12 0.114 0.95";
+        public string Accent { get; set; } = "0.365 0.447 0.224 1";
+        public string AccentMuted { get; set; } = "0.17 0.2 0.12 0.96";
+        public string Success { get; set; } = "0.55 0.68 0.32 1";
+        public string Warning { get; set; } = "0.95 0.52 0.20 1";
+        public string Danger { get; set; } = "0.69 0.24 0.18 1";
+        public string Text { get; set; } = "0.89 0.86 0.81 1";
+        public string MutedText { get; set; } = "0.55 0.53 0.49 1";
         public static UiTheme CreateDefault() => new();
         public bool IsLegacyDefault() =>
             (Accent == "0.76 0.31 0.10 1" && Background == "0.035 0.038 0.040 0.965") ||
-            Accent == "0.768627 1 0 1";
+            Accent == "0.768627 1 0 1" ||
+            // Earlier defaults that nobody changed also move to the new palette.
+            (Accent == "0.46 0.37 0.27 1" && Background == "0.055 0.058 0.060 0.97") ||
+            (Accent == "0.10 0.68 0.82 1" && Background == "0.008 0.020 0.028 0.94");
     }
 
     #endregion
@@ -1354,19 +1357,19 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
         // Header/navigation/content/footer geometry is intentionally shared by every page.
         ui.Panel(Root, "Overlay", RogueUiRect.Full, $"0 0 0 {s.WorldDimming.ToString("0.##", CultureInfo.InvariantCulture)}", cursorEnabled: false);
         RogueUiRect windowRect = s.Window == WindowMode.Compact ? Rect(0.10f, 0.11f, 0.90f, 0.89f) : s.Window == WindowMode.Full ? Rect(0.02f, 0.025f, 0.98f, 0.975f) : Rect(0.055f, 0.065f, 0.945f, 0.935f);
-        ui.Panel("rram.frame", Root, windowRect, "0.008 0.020 0.028 0.94");
-        ui.Panel("rram.header", "rram.frame", Rect(0f, 0.918f, 1f, 1f), "0.012 0.035 0.045 0.97");
-        ui.Panel("rram.nav", "rram.frame", Rect(0f, 0.052f, 0.155f, 0.918f), "0.012 0.030 0.040 0.94");
-        ui.Panel("rram.body", "rram.frame", Rect(0.155f, 0.052f, 1f, 0.918f), "0.010 0.027 0.035 0.88");
-        ui.Panel("rram.footer", "rram.frame", Rect(0f, 0f, 1f, 0.052f), "0.012 0.027 0.034 0.95");
+        ui.Panel("rram.frame", Root, windowRect, _config.UI.Theme.Background);
+        ui.Panel("rram.header", "rram.frame", Rect(0f, 0.918f, 1f, 1f), "0 0 0 0.75");
+        ui.Panel("rram.nav", "rram.frame", Rect(0f, 0.052f, 0.155f, 0.918f), _config.UI.Theme.Sidebar);
+        ui.Panel("rram.body", "rram.frame", Rect(0.155f, 0.052f, 1f, 0.918f), "0 0 0 0");
+        ui.Panel("rram.footer", "rram.frame", Rect(0f, 0f, 1f, 0.052f), "0 0 0 0.75");
 
-        ui.Panel("rram.logo", "rram.header", Rect(0.014f, 0.14f, 0.060f, 0.86f), "0.045 0.13 0.16 0.94");
-        ui.Label("rram.logo.text", "rram.logo", RogueUiRect.Full, "RR", 16, "0.95 0.52 0.20 1", "MiddleCenter");
+        ui.Panel("rram.logo", "rram.header", Rect(0.014f, 0.14f, 0.060f, 0.86f), _config.UI.Theme.SurfaceAlt);
+        ui.Label("rram.logo.text", "rram.logo", RogueUiRect.Full, "RR", 16, _config.UI.Theme.Warning, "MiddleCenter");
         ui.Label("rram.brand", "rram.header", Rect(0.071f, 0.39f, 0.38f, 0.91f), "ROGUERUST", 18, _config.UI.Theme.Text, "MiddleLeft");
-        ui.Label("rram.product", "rram.header", Rect(0.071f, 0.08f, 0.55f, 0.43f), "ADMINISTRATION  •  AdminMenu " + PluginVersion + "  •  RogueRust " + Oxide.Ext.RogueRust.RogueRustExtension.CurrentVersion, 8, "0.50 0.78 0.83 1", "MiddleLeft");
+        ui.Label("rram.product", "rram.header", Rect(0.071f, 0.08f, 0.55f, 0.43f), "ADMINISTRATION  •  AdminMenu " + PluginVersion + "  •  RogueRust " + Oxide.Ext.RogueRust.RogueRustExtension.CurrentVersion, 8, _config.UI.Theme.MutedText, "MiddleLeft");
         ui.Label("rram.health", "rram.header", Rect(0.70f, 0f, 0.91f, 1f), "● SYSTEM HEALTHY", 9, _config.UI.Theme.Success, "MiddleRight");
         string appearance = UiActionCallback(s.Player, "ui.appearance", () => { s.AppearanceOpen = !s.AppearanceOpen; Draw(s); });
-        ui.Button("rram.appearance", "rram.header", Rect(0.920f, 0.20f, 0.950f, 0.80f), "⚙", appearance, "0.025 0.060 0.072 0.98", 13);
+        ui.Button("rram.appearance", "rram.header", Rect(0.920f, 0.20f, 0.950f, 0.80f), "⚙", appearance, _config.UI.Theme.SurfaceAlt, 13);
         string closeAdmin = UiActionCallback(s.Player, "ui.close.admin", () => CloseAdminMenu(s));
         ui.Button("rram.close", "rram.header", Rect(0.958f, 0.20f, 0.988f, 0.80f), "×", closeAdmin, _config.UI.Theme.Danger, 15);
 
@@ -1400,8 +1403,8 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
 
     private void DrawAppearance(RogueUiDocument ui, Session s)
     {
-        ui.Panel("rram.appearance.overlay", "rram.frame", Rect(0.57f, 0.12f, 0.965f, 0.89f), "0.008 0.020 0.028 0.985");
-        ui.Panel("rram.appearance.accent", "rram.appearance.overlay", Rect(0f, 0.992f, 1f, 1f), "0.10 0.68 0.82 1");
+        ui.Panel("rram.appearance.overlay", "rram.frame", Rect(0.57f, 0.12f, 0.965f, 0.89f), Solid(_config.UI.Theme.Background));
+        ui.Panel("rram.appearance.accent", "rram.appearance.overlay", Rect(0f, 0.992f, 1f, 1f), _config.UI.Theme.Accent);
         ui.Label("rram.appearance.title", "rram.appearance.overlay", Rect(0.06f, 0.88f, 0.72f, 0.97f), "APPEARANCE & WINDOW", 16, _config.UI.Theme.Text, "MiddleLeft");
         string close = UiActionCallback(s.Player, "appearance.close", () => { s.AppearanceOpen = false; Draw(s); });
         ui.Button("rram.appearance.close", "rram.appearance.overlay", Rect(0.86f, 0.89f, 0.95f, 0.96f), "×", close, _config.UI.Theme.Danger, 13);
@@ -1429,8 +1432,8 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
 
         ui.Panel("rram.appearance.sample", "rram.appearance.overlay", Rect(0.53f, 0.30f, 0.94f, 0.62f), _config.UI.Theme.Surface);
         ui.Label("rram.appearance.sample.title", "rram.appearance.sample", Rect(0.08f, 0.67f, 0.92f, 0.90f), "LIVE SAMPLE", 11, _config.UI.Theme.Text, "MiddleLeft");
-        ui.Label("rram.appearance.sample.glass", "rram.appearance.sample", Rect(0.08f, 0.47f, 0.92f, 0.64f), "Blue/black glass", 9, _config.UI.Theme.MutedText, "MiddleLeft");
-        ui.Label("rram.appearance.sample.info", "rram.appearance.sample", Rect(0.08f, 0.31f, 0.92f, 0.48f), "Cyan information", 9, _config.UI.Theme.MutedText, "MiddleLeft");
+        ui.Label("rram.appearance.sample.glass", "rram.appearance.sample", Rect(0.08f, 0.47f, 0.92f, 0.64f), "Dark glass", 9, _config.UI.Theme.MutedText, "MiddleLeft");
+        ui.Label("rram.appearance.sample.info", "rram.appearance.sample", Rect(0.08f, 0.31f, 0.92f, 0.48f), "Olive selection", 9, _config.UI.Theme.MutedText, "MiddleLeft");
         ui.Label("rram.appearance.sample.brand", "rram.appearance.sample", Rect(0.08f, 0.15f, 0.92f, 0.32f), "Orange brand accent", 9, _config.UI.Theme.MutedText, "MiddleLeft");
         ui.Label("rram.appearance.note", "rram.appearance.overlay", Rect(0.06f, 0.08f, 0.94f, 0.20f), "Window presets resize the whole RRAM shell without expensive drag updates.", 9, _config.UI.Theme.MutedText, "MiddleLeft");
     }
@@ -1438,6 +1441,8 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
     private void EnsurePersistentCursor(BasePlayer player)
     {
         if (player == null || !player.IsConnected) return;
+        // The window is drawn again afterwards, so that it sits on top of the blur.
+        DestroyUi(player, Root);
         DestroyUi(player, CursorRoot);
         CuiElementContainer cursor = new CuiElementContainer();
         cursor.Add(new CuiElement
@@ -1447,6 +1452,8 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
             Components =
             {
                 new CuiNeedsCursorComponent(),
+                // Blurs the world behind the menu, as /info does. The menu's own dimming goes over it.
+                new CuiImageComponent { Color = "0 0 0 0.3", Material = "assets/content/ui/uibackgroundblur-ingamemenu.mat" },
                 new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
             }
         });
@@ -1518,8 +1525,8 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
             float yMax = top - i * row;
             float yMin = yMax - height;
             string cb = UiActionCallback(s.Player, $"nav.{menu}", () => { s.OpenTab(menu); Draw(s); });
-            if (s.Menu == menu) ui.Panel("rram.nav.rail." + menu, "rram.nav", Rect(0.015f, yMin, 0.030f, yMax), "0.95 0.42 0.12 1");
-            ui.Button("rram.nav." + menu, "rram.nav", Rect(0.04f, yMin, 0.94f, yMax), ShortMenuName(menu), cb, s.Menu == menu ? "0.035 0.095 0.115 0.96" : "0.012 0.030 0.040 0.42", 9);
+            if (s.Menu == menu) ui.Panel("rram.nav.rail." + menu, "rram.nav", Rect(0.015f, yMin, 0.030f, yMax), _config.UI.Theme.Warning);
+            ui.Button("rram.nav." + menu, "rram.nav", Rect(0.04f, yMin, 0.94f, yMax), ShortMenuName(menu), cb, s.Menu == menu ? _config.UI.Theme.Accent : _config.UI.Theme.SurfaceAlt, 9);
         }
     }
 
@@ -3084,8 +3091,16 @@ public sealed class RogueRustAdminMenu : RogueRustPlugin
     {
         RogueUiDocument ui = CreateUi(Overlay);
         ApplyTheme(ui);
+        ui.Theme.PanelColor = Solid(_config.UI.Theme.Background);
         ui.Panel(Overlay, "Overlay", RogueUiRect.Full, "0 0 0 0", cursorEnabled);
         return ui;
+    }
+
+    // A box that opens over the menu is solid, or the menu's text shows through it.
+    private static string Solid(string colour)
+    {
+        int alpha = colour == null ? -1 : colour.Trim().LastIndexOf(' ');
+        return alpha > 0 && colour.Trim().Split(' ').Length == 4 ? colour.Trim().Substring(0, alpha) + " 1" : colour;
     }
 
     private RogueUiDocument CreatePopupUi()

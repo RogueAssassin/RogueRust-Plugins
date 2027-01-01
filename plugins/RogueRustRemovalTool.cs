@@ -12,11 +12,11 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRemovalTool", "RogueAssassin", "2.0.10")]
+    [Info("RogueRustRemovalTool", "RogueAssassin", "2.0.11")]
     [Description("RogueRust-native building and deployable removal tool.")]
     public sealed class RogueRustRemovalTool : RogueRustPlugin
     {
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 10);
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 0, 11);
         private const string UiName = "RogueRustRemovalTool.Hud";
         private const string UiRoot = "RogueRustRemovalTool.UI.Root";
         private const string UiSession = "RogueRustRemovalTool.UI.Session";
@@ -1783,17 +1783,22 @@ namespace Oxide.Plugins
             }, "Hud", UiRoot);
 
             c.Add(new CuiPanel {
-                Image = { Color = "0.025 0.03 0.035 0.88" },
+                // The same colours as the /info menu, with its green as a stripe down the left.
+                Image = { Color = "0.035 0.035 0.031 0.9" },
                 RectTransform = { AnchorMin = "0.018 0.825", AnchorMax = "0.205 0.925" }
             }, UiRoot, UiSession);
+            c.Add(new CuiPanel {
+                Image = { Color = "0.365 0.447 0.224 0.9" },
+                RectTransform = { AnchorMin = "0 0", AnchorMax = "0.02 1" }
+            }, UiSession);
 
             c.Add(new CuiLabel {
-                Text = { Text = "ROGUERUST  |  REMOVE", FontSize = 12, Align = TextAnchor.MiddleLeft },
+                Text = { Text = "ROGUERUST  |  REMOVE", FontSize = 12, Color = "0.89 0.86 0.81 1", Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.055 0.66", AnchorMax = "0.945 0.91" }
             }, UiSession);
             AddTimerLabel(c, session.Mode, seconds);
             c.Add(new CuiLabel {
-                Text = { Text = "REMOVED  " + removalCount, FontSize = 9, Align = TextAnchor.MiddleLeft },
+                Text = { Text = "REMOVED  " + removalCount, FontSize = 9, Color = "0.55 0.53 0.49 1", Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.055 0.07", AnchorMax = "0.945 0.35" }
             }, UiSession);
 
@@ -1847,7 +1852,7 @@ namespace Oxide.Plugins
         private void AddTimerLabel(CuiElementContainer container, RemovalMode mode, int seconds)
         {
             container.Add(new CuiLabel {
-                Text = { Text = mode.ToString().ToUpperInvariant() + "   •   " + seconds + "s", FontSize = 10, Align = TextAnchor.MiddleLeft },
+                Text = { Text = mode.ToString().ToUpperInvariant() + "   •   " + seconds + "s", FontSize = 10, Color = "0.89 0.86 0.81 1", Align = TextAnchor.MiddleLeft },
                 RectTransform = { AnchorMin = "0.055 0.36", AnchorMax = "0.945 0.65" }
             }, UiSession, UiTimer);
         }

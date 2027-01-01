@@ -2,7 +2,7 @@
 
 > Performance-first Skinner-style native Rust skin browser powered by RogueRust services.
 
-**Version:** `2.3.13`  
+**Version:** `2.3.15`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,8 @@
 
 ## Recent Changes
 
+- **2.3.15:** The Skins panels are solid, so what is behind them no longer shows through.
+- **2.3.14:** The Skins panels use the same colours as the `/info` menu.
 - **2.3.12:** Lets other RogueRust plugins, such as RaidBases, put a skin on items they hand out.
 - **2.3.11:** Right-clicking with a spray can no longer leaves the spray stuck on. The can is put away before the skin browser opens and handed back when it closes, and the plugin only takes the click when you are looking at something it can skin. Building skin choices are now shared with RogueRustBuildingManager, the spray can leaves building blocks to the game, and skinning a base without BuildingManager keeps your colour.
 - **2.3.10:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: players get `roguerustskins.use`, `roguerustskins.items`, `roguerustskins.craft`, `roguerustskins.inventory`, `roguerustskins.container`; the admin group gets all 8 admin permissions. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.

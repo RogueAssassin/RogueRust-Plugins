@@ -2,7 +2,7 @@
 
 > RogueRust death notification engine based on the Death Notes concept, with native GUI output, per-player controls and optional notification integrations.
 
-**Version:** `2.5.12`  
+**Version:** `2.5.13`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **2.5.13:** The on-screen death note uses the same colours as the `/info` menu. Colours you changed yourself are kept.
 - **2.5.12:** Saving player settings and translation data during play no longer waits for the disk on the server's main thread.
 - **2.5.10:** Requires RogueRust 4.4.75. Permissions are granted automatically the first time the plugin loads: players get `roguerustdeathnotes.cansee`. Each is granted once, so a permission you revoke stays revoked, and a permission you had already granted to a group is left as you set it.
 - **2.5.9:** Bleed-out attribution keeps its own copy of the last hit. The game recycles hit data after the damage hook, so a stored reference could later read another hit's weapon or attacker.

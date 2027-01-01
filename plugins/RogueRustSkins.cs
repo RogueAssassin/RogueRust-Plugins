@@ -17,12 +17,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustSkins", "RogueAssassin", "2.3.13")]
+    [Info("RogueRustSkins", "RogueAssassin", "2.3.15")]
     [Description("Performance-first Skinner-style native Rust skin browser powered by RogueRust services.")]
     public sealed class RogueRustSkins : RogueRustPlugin
     {
-        private const string PluginVersion = "2.3.13";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 13);
+        private const string PluginVersion = "2.3.15";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 3, 15);
         [RoguePermission(Default = RoguePermissionLevel.Player)]
         private const string PermissionUse = "roguerustskins.use";
         [RoguePermission(Default = RoguePermissionLevel.Player)]
@@ -917,23 +917,28 @@ namespace Oxide.Plugins
             string root = ui.Add(new CuiPanel
             {
                 CursorEnabled = true,
-                Image = { Color = "0.055 0.06 0.07 0.97" },
+                Image = { Color = "0.035 0.035 0.031 1" },
                 RectTransform = { AnchorMin = "0.27 0.20", AnchorMax = "0.73 0.80" }
             }, "Overlay", UiContext);
 
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0 0 0 0.75" },
+                RectTransform = { AnchorMin = "0 0.885", AnchorMax = "1 1" }
+            }, root);
             ui.Add(new CuiLabel
             {
-                Text = { Text = "ROGUERUST SKINS", FontSize = 22, Align = TextAnchor.MiddleLeft, Color = "0.94 0.94 0.94 1" },
+                Text = { Text = "ROGUERUST SKINS", FontSize = 22, Align = TextAnchor.MiddleLeft, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0.04 0.88", AnchorMax = "0.78 0.97" }
             }, root);
             ui.Add(new CuiLabel
             {
-                Text = { Text = targetText + "   |   Active set: " + data.SelectedSet, FontSize = 12, Align = TextAnchor.MiddleLeft, Color = "0.68 0.72 0.76 1" },
+                Text = { Text = targetText + "   |   Active set: " + data.SelectedSet, FontSize = 12, Align = TextAnchor.MiddleLeft, Color = "0.55 0.53 0.49 1" },
                 RectTransform = { AnchorMin = "0.04 0.81", AnchorMax = "0.90 0.88" }
             }, root);
             ui.Add(new CuiButton
             {
-                Button = { Color = "0.55 0.16 0.16 1", Command = "rrs.context close" },
+                Button = { Color = "0.69 0.24 0.18 1", Command = "rrs.context close" },
                 Text = { Text = "X", FontSize = 16, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = "0.92 0.90", AnchorMax = "0.97 0.96" }
             }, root);
@@ -957,8 +962,8 @@ namespace Oxide.Plugins
         {
             string panel = ui.Add(new CuiButton
             {
-                Button = { Color = "0.12 0.14 0.16 1", Command = command },
-                Text = { Text = title + "\n<size=10><color=#AEB5BC>" + subtitle + "</color></size>", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = "0.93 0.93 0.93 1" },
+                Button = { Color = "0.12 0.12 0.114 0.95", Command = command },
+                Text = { Text = title + "\n<size=10><color=#8C877D>" + subtitle + "</color></size>", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = anchorMin, AnchorMax = anchorMax }
             }, parent);
         }
@@ -1003,18 +1008,23 @@ namespace Oxide.Plugins
             string root = ui.Add(new CuiPanel
             {
                 CursorEnabled = true,
-                Image = { Color = "0.055 0.06 0.07 0.98" },
+                Image = { Color = "0.035 0.035 0.031 1" },
                 RectTransform = { AnchorMin = "0.20 0.14", AnchorMax = "0.80 0.86" }
             }, "Overlay", UiBuilding);
 
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = "0 0 0 0.75" },
+                RectTransform = { AnchorMin = "0 0.89", AnchorMax = "1 1" }
+            }, root);
             ui.Add(new CuiLabel
             {
-                Text = { Text = "BASE SKINS", FontSize = 22, Align = TextAnchor.MiddleLeft, Color = "0.94 0.94 0.94 1" },
+                Text = { Text = "BASE SKINS", FontSize = 22, Align = TextAnchor.MiddleLeft, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0.04 0.90", AnchorMax = "0.70 0.97" }
             }, root);
             ui.Add(new CuiButton
             {
-                Button = { Color = "0.55 0.16 0.16 1", Command = "rrs.building close" },
+                Button = { Color = "0.69 0.24 0.18 1", Command = "rrs.building close" },
                 Text = { Text = "X", FontSize = 16, Align = TextAnchor.MiddleCenter },
                 RectTransform = { AnchorMin = "0.93 0.91", AnchorMax = "0.97 0.96" }
             }, root);
@@ -1037,7 +1047,7 @@ namespace Oxide.Plugins
             float maxY = float.Parse(bounds[1], CultureInfo.InvariantCulture);
             ui.Add(new CuiLabel
             {
-                Text = { Text = label, FontSize = 13, Align = TextAnchor.MiddleLeft, Color = "0.72 0.76 0.80 1" },
+                Text = { Text = label, FontSize = 13, Align = TextAnchor.MiddleLeft, Color = "0.55 0.53 0.49 1" },
                 RectTransform = { AnchorMin = "0.04 " + minY.ToString(CultureInfo.InvariantCulture), AnchorMax = "0.16 " + maxY.ToString(CultureInfo.InvariantCulture) }
             }, parent);
 
@@ -1055,8 +1065,8 @@ namespace Oxide.Plugins
                 bool active = selected == skin.SkinId;
                 ui.Add(new CuiButton
                 {
-                    Button = { Color = active ? "0.20 0.45 0.28 1" : "0.12 0.14 0.16 1", Command = "rrs.building select " + ((int)grade) + " " + skin.SkinId },
-                    Text = { Text = skin.Name, FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "0.94 0.94 0.94 1" },
+                    Button = { Color = active ? "0.365 0.447 0.224 1" : "0.12 0.12 0.114 0.95", Command = "rrs.building select " + ((int)grade) + " " + skin.SkinId },
+                    Text = { Text = skin.Name, FontSize = 11, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                     RectTransform = { AnchorMin = x1.ToString(CultureInfo.InvariantCulture) + " " + minY.ToString(CultureInfo.InvariantCulture), AnchorMax = x2.ToString(CultureInfo.InvariantCulture) + " " + maxY.ToString(CultureInfo.InvariantCulture) }
                 }, parent);
             }
@@ -1272,7 +1282,7 @@ namespace Oxide.Plugins
             CuiElementContainer ui = new CuiElementContainer();
             string root = ui.Add(new CuiPanel
             {
-                Image = { Color = "0.22 0.22 0.22 0.94" },
+                Image = { Color = "0.035 0.035 0.031 1" },
                 RectTransform =
                 {
                     AnchorMin = _config.UI.PageAnchorMin,
@@ -1285,19 +1295,19 @@ namespace Oxide.Plugins
 
             ui.Add(new CuiLabel
             {
-                Text = { Text = $"{session.Page + 1} of {session.PageCount}", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = "0.86 0.86 0.86 1" },
+                Text = { Text = $"{session.Page + 1} of {session.PageCount}", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0.30 0", AnchorMax = "0.70 1" }
             }, root);
             ui.Add(new CuiButton
             {
                 Button = { Color = "0 0 0 0", Command = "rrs.page prev" },
-                Text = { Text = "←", FontSize = 25, Align = TextAnchor.MiddleCenter, Color = "0.82 0.82 0.82 1" },
+                Text = { Text = "←", FontSize = 25, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "0.30 1" }
             }, root);
             ui.Add(new CuiButton
             {
                 Button = { Color = "0 0 0 0", Command = "rrs.page next" },
-                Text = { Text = "→", FontSize = 25, Align = TextAnchor.MiddleCenter, Color = "0.82 0.82 0.82 1" },
+                Text = { Text = "→", FontSize = 25, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0.70 0", AnchorMax = "1 1" }
             }, root);
             CuiHelper.AddUi(player, ui);
@@ -1397,29 +1407,29 @@ namespace Oxide.Plugins
             // Positioned over Rust's right-side loot panel, matching Skinner's visual flow.
             string root = ui.Add(new CuiPanel
             {
-                Image = { Color = "0.20 0.20 0.20 0.96" },
+                Image = { Color = "0.035 0.035 0.031 1" },
                 RectTransform = { AnchorMin = _config.UI.HeaderAnchorMin, AnchorMax = _config.UI.HeaderAnchorMax },
                 CursorEnabled = true
             }, "Overlay", UiHeader);
 
-            string active = "0.20 0.52 0.25 1";
-            string normal = "0.34 0.34 0.34 1";
+            string active = "0.365 0.447 0.224 1";
+            string normal = "0.12 0.12 0.114 0.95";
             ui.Add(new CuiButton
             {
                 Button = { Color = state.View == BrowserView.SetEditor ? active : normal, Command = "rrs.view sets" },
-                Text = { Text = "🔧  Set Skins", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = "0.92 0.92 0.92 1" },
+                Text = { Text = "🔧  Set Skins", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0 0.52", AnchorMax = "0.30 1" }
             }, root);
             ui.Add(new CuiButton
             {
                 Button = { Color = state.View == BrowserView.Options ? active : normal, Command = "rrs.view options" },
-                Text = { Text = "⚙  Options", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = "0.88 0.88 0.88 1" },
+                Text = { Text = "⚙  Options", FontSize = 15, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0.305 0.52", AnchorMax = "0.54 1" }
             }, root);
 
             string searchRoot = ui.Add(new CuiPanel
             {
-                Image = { Color = "0.38 0.38 0.38 1" },
+                Image = { Color = "0.095 0.095 0.09 1" },
                 RectTransform = { AnchorMin = "0.545 0.52", AnchorMax = "0.94 1" }
             }, root);
             ui.Add(new CuiElement
@@ -1432,7 +1442,7 @@ namespace Oxide.Plugins
                         Text = string.IsNullOrWhiteSpace(state.SearchText) ? "" : state.SearchText,
                         FontSize = 14,
                         Align = TextAnchor.MiddleLeft,
-                        Color = "0.88 0.88 0.88 1",
+                        Color = "0.89 0.86 0.81 1",
                         Command = "rrs.search",
                         CharsLimit = 32,
                         NeedsKeyboard = true
@@ -1443,7 +1453,7 @@ namespace Oxide.Plugins
             ui.Add(new CuiButton
             {
                 Button = { Color = "0 0 0 0", Command = "rrs.search" },
-                Text = { Text = "×", FontSize = 20, Align = TextAnchor.MiddleCenter, Color = "0.62 0.28 0.28 1" },
+                Text = { Text = "×", FontSize = 20, Align = TextAnchor.MiddleCenter, Color = "0.69 0.24 0.18 1" },
                 RectTransform = { AnchorMin = "0.94 0.52", AnchorMax = "1 1" }
             }, root);
 
@@ -1453,8 +1463,8 @@ namespace Oxide.Plugins
             // Back replaces Loot while inside a sub-view.
             ui.Add(new CuiButton
             {
-                Button = { Color = state.View == BrowserView.MainSkins ? normal : "0.28 0.28 0.28 1", Command = "rrs.view back" },
-                Text = { Text = state.View == BrowserView.MainSkins ? "Loot" : "← Back", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = "0.9 0.9 0.9 1" },
+                Button = { Color = state.View == BrowserView.MainSkins ? normal : "0.12 0.12 0.114 0.95", Command = "rrs.view back" },
+                Text = { Text = state.View == BrowserView.MainSkins ? "Loot" : "← Back", FontSize = 14, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = "0 0", AnchorMax = "0.14 0.48" }
             }, root);
 
@@ -1467,8 +1477,8 @@ namespace Oxide.Plugins
                 bool selected = data.SelectedSet == i + 1;
                 ui.Add(new CuiButton
                 {
-                    Button = { Color = selected ? "0.35 0.67 0.32 1" : normal, Command = "rrs.set " + (i + 1) },
-                    Text = { Text = data.SetNames[i], FontSize = visible > 6 ? 11 : 14, Align = TextAnchor.MiddleCenter, Color = "0.9 0.9 0.9 1" },
+                    Button = { Color = selected ? "0.365 0.447 0.224 1" : normal, Command = "rrs.set " + (i + 1) },
+                    Text = { Text = data.SetNames[i], FontSize = visible > 6 ? 11 : 14, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                     RectTransform = { AnchorMin = min.ToString("0.###", CultureInfo.InvariantCulture) + " 0", AnchorMax = max.ToString("0.###", CultureInfo.InvariantCulture) + " 0.48" }
                 }, root);
             }
@@ -1484,7 +1494,7 @@ namespace Oxide.Plugins
             CuiElementContainer ui = new CuiElementContainer();
             string root = ui.Add(new CuiPanel
             {
-                Image = { Color = "0.18 0.18 0.18 0.97" },
+                Image = { Color = "0.035 0.035 0.031 1" },
                 RectTransform = { AnchorMin = _config.UI.OptionsAnchorMin, AnchorMax = _config.UI.OptionsAnchorMax },
                 CursorEnabled = true
             }, "Overlay", UiOptions);
@@ -1504,8 +1514,8 @@ namespace Oxide.Plugins
         {
             ui.Add(new CuiButton
             {
-                Button = { Color = enabled ? "0.28 0.58 0.31 1" : "0.34 0.34 0.34 1", Command = command },
-                Text = { Text = text + (enabled ? "  ON" : ""), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = "0.9 0.9 0.9 1" },
+                Button = { Color = enabled ? "0.365 0.447 0.224 1" : "0.12 0.12 0.114 0.95", Command = command },
+                Text = { Text = text + (enabled ? "  ON" : ""), FontSize = 13, Align = TextAnchor.MiddleCenter, Color = "0.89 0.86 0.81 1" },
                 RectTransform = { AnchorMin = amin, AnchorMax = amax }
             }, parent);
         }

@@ -11,7 +11,7 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustBuildingManager", "RogueAssassin", "1.2.8")]
+    [Info("RogueRustBuildingManager", "RogueAssassin", "1.3.2")]
     [Description("Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.")]
     public sealed class RogueRustBuildingManager : RogueRustPlugin
     {
@@ -22,8 +22,8 @@ namespace Oxide.Plugins
         [RoguePermission] private const string NoCostPermission = "roguerustbuildingmanager.nocost";
         [RoguePermission(Default = RoguePermissionLevel.Admin)] private const string AdminPermission = "roguerustbuildingmanager.admin";
 
-        private const string PluginVersion = "1.2.8";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 2, 8);
+        private const string PluginVersion = "1.3.2";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 3, 2);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 83);
 
         private const string DataKey = "RogueRustBuildingManager/players";
@@ -1078,17 +1078,20 @@ namespace Oxide.Plugins
 
         #region Menu
 
-        // Colours match the RogueRust administration menu.
-        private const string ColourWindow = "0.008 0.020 0.028 0.96";
-        private const string ColourHeader = "0.012 0.035 0.045 0.97";
-        private const string ColourSurface = "0.018 0.045 0.056 0.96";
-        private const string ColourButton = "0.025 0.060 0.072 0.98";
-        private const string ColourActive = "0.10 0.68 0.82 1";
-        private const string ColourBrand = "0.95 0.42 0.12 1";
-        private const string ColourDanger = "0.70 0.15 0.13 1";
-        private const string ColourText = "0.92 0.95 0.96 1";
-        private const string ColourMuted = "0.58 0.68 0.72 1";
+        // The same colours and blur as the /info menu.
+        private const string ColourDimming = "0 0 0 0.45";
+        private const string ColourBar = "0 0 0 0.75";
+        private const string ColourWindow = "0.035 0.035 0.031 0.6";
+        // A box that opens over the window is solid, or the window's text shows through it.
+        private const string ColourPopup = "0.035 0.035 0.031 1";
+        private const string ColourSurface = "0.095 0.095 0.09 0.7";
+        private const string ColourButton = "0.12 0.12 0.114 0.85";
+        private const string ColourActive = "0.365 0.447 0.224 0.9";
+        private const string ColourDanger = "0.69 0.24 0.18 1";
+        private const string ColourText = "0.89 0.86 0.81 1";
+        private const string ColourMuted = "0.55 0.53 0.49 1";
         private const string ColourClear = "0 0 0 0";
+        private const string BlurMaterial = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
 
         // The menu is a frame that is drawn once, plus one small document per section. A click only
         // resends the sections whose content changed, so the window never blinks and a change of
@@ -1120,24 +1123,28 @@ namespace Oxide.Plugins
                 return;
             }
 
-            // The cursor lives on its own element so redrawing a section never drops and re-grabs it.
+            // The cursor and blurred backdrop live on their own element, so redrawing never drops and re-grabs them.
             var cursor = new CuiElementContainer();
             cursor.Add(new CuiElement
             {
                 Name = UiCursor,
                 Parent = "Overlay",
-                Components = { new CuiNeedsCursorComponent(), new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" } }
+                Components =
+                {
+                    new CuiImageComponent { Color = ColourDimming, Material = BlurMaterial },
+                    new CuiNeedsCursorComponent(),
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+                }
             });
             DestroyUi(player, UiCursor);
             CuiHelper.AddUi(player, cursor);
 
             RogueUiDocument shell = CreateUi(UiRoot);
-            shell.Panel(UiRoot, "Overlay", RogueUiRect.Full, "0 0 0 0.25");
+            shell.Panel(UiRoot, "Overlay", RogueUiRect.Full, ColourClear);
             shell.Panel(Frame, UiRoot, Rect(0.22f, 0.16f, 0.78f, 0.84f), ColourWindow);
-            shell.Panel("rrbm.header", Frame, Rect(0f, 0.91f, 1f, 1f), ColourHeader);
-            shell.Label("rrbm.title", "rrbm.header", Rect(0.03f, 0f, 0.8f, 1f), Message("Menu.Title", player), 16, ColourText, "MiddleLeft");
-            shell.Button("rrbm.close", "rrbm.header", Rect(0.945f, 0.2f, 0.985f, 0.8f), "×",
-                UiActionCallback(player, "close", () => CloseMenu(player)), ColourDanger, 15);
+            shell.Label("rrbm.title", Frame, Rect(0.03f, 0.91f, 0.8f, 1f), Message("Menu.Title", player), 15, ColourText, "MiddleLeft");
+            shell.Button("rrbm.close", Frame, Rect(0.945f, 0.925f, 0.985f, 0.985f), "×",
+                UiActionCallback(player, "close", () => CloseMenu(player)), ColourButton, 15);
             ShowUi(player, shell);
 
             // The frame was just (re)created, so every section has to be sent whatever it held before.
@@ -1315,7 +1322,7 @@ namespace Oxide.Plugins
             if (skins) ActionButton(ui, player, slot++, "skins", Message("Menu.ApplySkins", player), ColourButton, () => ApplySkins(player));
             if (wallpaper) ActionButton(ui, player, slot++, "wallpaper", Message("Menu.ApplyWallpaper", player), ColourButton, () => ApplyWallpaper(player, false));
             if (wallpaper) ActionButton(ui, player, slot++, "wallpaper.off", Message("Menu.RemoveWallpaper", player), ColourButton, () => ApplyWallpaper(player, true));
-            if (_config.Undo.Enabled) ActionButton(ui, player, slot, "undo", Message("Menu.Undo", player), ColourBrand, () => Undo(player));
+            if (_config.Undo.Enabled) ActionButton(ui, player, slot, "undo", Message("Menu.Undo", player), ColourDanger, () => Undo(player));
             return ui;
         }
 
@@ -1365,9 +1372,9 @@ namespace Oxide.Plugins
 
             RogueUiDocument ui = CreateUi(UiPicker);
             // The backdrop covers the menu so a click outside the list closes it, as a drop-down would.
-            ui.Button(UiPicker, "Overlay", RogueUiRect.Full, string.Empty, UiActionCallback(player, "picker.dismiss", () => ClosePicker(player)), "0 0 0 0.55", 1);
-            ui.Panel("rrbm.picker.frame", UiPicker, Rect(0.25f, 0.14f, 0.75f, 0.86f), ColourWindow);
-            ui.Panel("rrbm.picker.header", "rrbm.picker.frame", Rect(0f, 0.925f, 1f, 1f), ColourHeader);
+            ui.Button(UiPicker, "Overlay", RogueUiRect.Full, string.Empty, UiActionCallback(player, "picker.dismiss", () => ClosePicker(player)), "0 0 0 0.8", 1);
+            ui.Panel("rrbm.picker.frame", UiPicker, Rect(0.22f, 0.16f, 0.78f, 0.84f), ColourPopup);
+            ui.Panel("rrbm.picker.header", "rrbm.picker.frame", Rect(0f, 0.925f, 1f, 1f), ColourBar);
             ui.Label("rrbm.picker.title", "rrbm.picker.header", Rect(0.03f, 0f, 0.8f, 1f),
                 string.Format(CultureInfo.InvariantCulture, Message("Picker.Title", player), slotName, options.Count), 14, ColourText, "MiddleLeft");
             ui.Button("rrbm.picker.close", "rrbm.picker.header", Rect(0.94f, 0.18f, 0.985f, 0.82f), "×",

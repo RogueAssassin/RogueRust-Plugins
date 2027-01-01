@@ -6,31 +6,39 @@ using Oxide.Core;
 using Oxide.Ext.RogueRust;
 using Oxide.Ext.RogueRust.Plugins;
 using Oxide.Ext.RogueRust.SDK;
+using Oxide.Game.Rust.Cui;
 using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustLocker", "RogueAssassin", "1.5.2")]
+    [Info("RogueRustLocker", "RogueAssassin", "1.6.1")]
     [Description("Auto lock, auto close, helicopter code locks and team or clan access for locks and tool cupboards, with a settings panel.")]
     public sealed class RogueRustLocker : RogueRustPlugin
     {
-        private const string PluginVersion = "1.5.2";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 5, 2);
+        private const string PluginVersion = "1.6.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 1);
         private static readonly VersionNumber MinimumExtension = new VersionNumber(4, 4, 85);
         private const string DataKey = "RogueRustLocker/data";
         private const string CodeLockShortName = "lock.code";
+        private const string UiRoot = "rrlk.backdrop";
         private const string UiMenu = "rrlk.menu";
+        private const string BlurMaterial = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
 
         [RoguePermission(Default = RoguePermissionLevel.Player)] private const string UsePermission = "roguerustlocker.use";
 
-        private const string ColourWindow = "0.008 0.020 0.028 0.96";
-        private const string ColourHeader = "0.012 0.035 0.045 0.97";
-        private const string ColourButtonOff = "0.025 0.060 0.072 0.98";
-        private const string ColourActive = "0.10 0.68 0.82 1";
-        private const string ColourBrand = "0.95 0.42 0.12 1";
-        private const string ColourDanger = "0.70 0.15 0.13 1";
-        private const string ColourText = "0.92 0.95 0.96 1";
-        private const string ColourMuted = "0.58 0.68 0.72 1";
+        // The same colours as the /info menu.
+        private const string ColourDimming = "0 0 0 0.45";
+        private const string ColourBar = "0 0 0 0.75";
+        private const string ColourPanel = "0.035 0.035 0.031 0.6";
+        private const string ColourCell = "0.095 0.095 0.09 0.7";
+        private const string ColourButton = "0.12 0.12 0.114 0.85";
+        private const string ColourActive = "0.365 0.447 0.224 0.9";
+        private const string ColourActiveText = "0.89 0.94 0.79 1";
+        private const string ColourDanger = "0.69 0.24 0.18 1";
+        private const string ColourText = "0.89 0.86 0.81 1";
+        private const string ColourMuted = "0.55 0.53 0.49 1";
+        private const float PanelWidth = 540f;
+        private const float RowHeight = 40f;
 
         private Configuration _config;
         private LockerData _data = new LockerData();
@@ -236,6 +244,7 @@ namespace Oxide.Plugins
         private void Unload()
         {
             Rogue.Ui.DestroyOwner(Name);
+            foreach (BasePlayer player in BasePlayer.activePlayerList) CuiHelper.DestroyUi(player, UiRoot);
             if (_ready)
             {
                 CaptureHeliLocks();
@@ -1318,10 +1327,31 @@ namespace Oxide.Plugins
 
         #region Settings panel
 
-        // The panel is built when it is opened and again after each change, so it costs nothing while closed.
+        // Blurred backdrop with the settings in the middle, in the /info menu's style. It is
+        // built when opened, and only the settings are redrawn after a change.
         private void OpenMenu(BasePlayer player)
         {
             if (player == null || !player.IsConnected || !_ready) return;
+
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiElement
+            {
+                Name = UiRoot,
+                Parent = "Overlay",
+                DestroyUi = UiRoot,
+                Components =
+                {
+                    new CuiImageComponent { Color = ColourDimming, Material = BlurMaterial },
+                    new CuiNeedsCursorComponent(),
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+                }
+            });
+            CuiHelper.AddUi(player, ui);
+            DrawSettings(player);
+        }
+
+        private void DrawSettings(BasePlayer player)
+        {
             PlayerSettings settings = Read(player.userID);
 
             bool lockOn = _config.AutoLock.Enabled;
@@ -1330,85 +1360,93 @@ namespace Oxide.Plugins
 
             bool forced = _config.AutoClose.Force;
             int rows = (lockOn ? 2 : 0) + (closeOn ? (forced ? 1 : 2) : 0) + (_config.Sharing.Locks ? 1 : 0) + (_config.Sharing.Cupboards ? 1 : 0);
-            const float rowHeight = 40f;
-            const float width = 420f;
-            float height = 52f + rows * rowHeight + 34f;
+            float height = 48f + rows * RowHeight + 34f;
 
-            RogueUiDocument ui = CreateUi(UiMenu);
-            ui.Panel(UiMenu, "Overlay", new RogueUiRect("0.5 0.5", "0.5 0.5",
-                Num(-width / 2f) + " " + Num(-height / 2f), Num(width / 2f) + " " + Num(height / 2f)), ColourWindow, true);
-            ui.Panel("rrlk.header", UiMenu, Px(0f, 0f, width, 40f), ColourHeader);
-            ui.Label("rrlk.title", "rrlk.header", Px(14f, 0f, width - 60f, 40f), Message("Menu.Title", player), 16, ColourText, "MiddleLeft");
-            ui.Button("rrlk.close", "rrlk.header", Px(width - 40f, 6f, 30f, 28f), "×",
-                UiActionCallback(player, "close", () => DestroyUi(player, UiMenu)), ColourDanger, 15);
+            var ui = new CuiElementContainer();
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = ColourPanel },
+                RectTransform = { AnchorMin = "0.5 0.5", AnchorMax = "0.5 0.5",
+                    OffsetMin = Num(-PanelWidth / 2f) + " " + Num(-height / 2f), OffsetMax = Num(PanelWidth / 2f) + " " + Num(height / 2f) }
+            }, UiRoot, UiMenu, UiMenu);
+            Label(ui, Message("Menu.Title", player), 14f, 0f, PanelWidth - 60f, 40f, 15, ColourText, TextAnchor.MiddleLeft);
+            Button(ui, PanelWidth - 42f, 6f, 28f, "×",
+                UiActionCallback(player, "close", () => CuiHelper.DestroyUi(player, UiRoot)), ColourButton, ColourText);
 
-            float y = 52f;
+            float y = 48f;
             if (lockOn)
             {
                 Toggle(ui, player, "lock", y, Message("Menu.AutoLock", player), settings.AutoLock, () => { Edit(player.userID).AutoLock = !Read(player.userID).AutoLock; });
-                y += rowHeight;
-                Row(ui, "code", y, Message("Menu.Code", player));
+                y += RowHeight;
+                Row(ui, y, Message("Menu.Code", player));
                 string codeCallback = UiCallback(player, "code", arg => SetCode(player, UiCallbackArgument(arg, 0)));
-                ui.Input("rrlk.code", UiMenu, Px(width - 250f, y + 4f, 100f, 28f), settings.Code ?? string.Empty, codeCallback, 13, ColourText, 4);
-                ui.Button("rrlk.code.random", UiMenu, Px(width - 142f, y + 4f, 128f, 28f), Message("Menu.Random", player),
-                    UiActionCallback(player, "code.random", () => SetCode(player, string.Empty)), ColourButtonOff, 11);
-                y += rowHeight;
+                Box(ui, PanelWidth - 260f, y + 4f, 108f, ColourCell, UiMenu + ".code");
+                ui.Add(new CuiElement
+                {
+                    Parent = UiMenu + ".code",
+                    Components =
+                    {
+                        new CuiInputFieldComponent { Text = settings.Code ?? string.Empty, Command = codeCallback, CharsLimit = 4, FontSize = 13, Color = ColourText, Align = TextAnchor.MiddleCenter, NeedsKeyboard = true },
+                        new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+                    }
+                });
+                Button(ui, PanelWidth - 142f, y + 4f, 128f, Message("Menu.Random", player),
+                    UiActionCallback(player, "code.random", () => SetCode(player, string.Empty)), ColourButton, ColourText);
+                y += RowHeight;
             }
 
             if (closeOn)
             {
                 if (!forced) Toggle(ui, player, "close", y, Message("Menu.AutoClose", player), settings.AutoClose, () => { Edit(player.userID).AutoClose = !Read(player.userID).AutoClose; });
-                if (!forced) y += rowHeight;
-                Row(ui, "delay", y, Message("Menu.Delay", player));
+                if (!forced) y += RowHeight;
+                Row(ui, y, Message("Menu.Delay", player));
                 float seconds = CloseSecondsFor(settings);
                 float[] steps = { -5f, -1f, 1f, 5f };
-                float[] places = { width - 290f, width - 244f, width - 116f, width - 70f };
+                float[] places = { PanelWidth - 290f, PanelWidth - 244f, PanelWidth - 106f, PanelWidth - 60f };
                 for (int index = 0; index < steps.Length; index++)
                 {
                     float step = steps[index];
-                    ui.Button("rrlk.delay." + index, UiMenu, Px(places[index], y + 4f, 42f, 28f),
-                        (step > 0f ? "+" : "") + step.ToString("0", CultureInfo.InvariantCulture),
-                        UiActionCallback(player, "delay." + index, () => ChangeDelay(player, step)), ColourButtonOff, 11);
+                    Button(ui, places[index], y + 4f, 42f, (step > 0f ? "+" : "") + step.ToString("0", CultureInfo.InvariantCulture),
+                        UiActionCallback(player, "delay." + index, () => ChangeDelay(player, step)), ColourButton, ColourText);
                 }
-                ui.Label("rrlk.delay.now", UiMenu, Px(width - 198f, y + 4f, 78f, 28f),
-                    seconds.ToString("0.#", CultureInfo.InvariantCulture) + " s", 12, ColourText, "MiddleCenter");
-                y += rowHeight;
+                Label(ui, seconds.ToString("0.#", CultureInfo.InvariantCulture) + " s", PanelWidth - 198f, y + 4f, 88f, 28f, 13, ColourText, TextAnchor.MiddleCenter);
+                y += RowHeight;
             }
 
             if (_config.Sharing.Locks)
             {
                 Toggle(ui, player, "shareLocks", y, Message("Menu.ShareLocks", player), settings.ShareLocks, () => { Edit(player.userID).ShareLocks = !Read(player.userID).ShareLocks; });
-                y += rowHeight;
+                y += RowHeight;
             }
             if (_config.Sharing.Cupboards)
             {
                 Toggle(ui, player, "shareCupboards", y, Message("Menu.ShareCupboards", player), settings.ShareCupboards,
                     () => { Edit(player.userID).ShareCupboards = !Read(player.userID).ShareCupboards; QueueOwner(player.userID); });
-                y += rowHeight;
+                y += RowHeight;
             }
 
             if (shareOn)
-                ui.Label("rrlk.note", UiMenu, Px(14f, y + 4f, width - 28f, 24f), Message("Menu.Note", player), 10, ColourMuted, "MiddleLeft");
-            ShowUi(player, ui);
+                Label(ui, Message("Menu.Note", player), 14f, y + 4f, PanelWidth - 28f, 24f, 11, ColourMuted, TextAnchor.MiddleLeft);
+            CuiHelper.AddUi(player, ui);
         }
 
-        private void Row(RogueUiDocument ui, string key, float y, string text)
+        private void Row(CuiElementContainer ui, float y, string text)
         {
-            ui.Label("rrlk.label." + key, UiMenu, Px(14f, y, 170f, 36f), text, 12, ColourText, "MiddleLeft");
+            Label(ui, text, 14f, y, PanelWidth - 310f, 36f, 13, ColourText, TextAnchor.MiddleLeft);
         }
 
-        // One on/off row. The button changes the setting, saves it and redraws the panel.
-        private void Toggle(RogueUiDocument ui, BasePlayer player, string key, float y, string text, bool on, Action change)
+        // One on/off row. The button changes the setting, saves it and redraws the settings.
+        private void Toggle(CuiElementContainer ui, BasePlayer player, string key, float y, string text, bool on, Action change)
         {
-            Row(ui, key, y, text);
-            ui.Button("rrlk." + key, UiMenu, Px(420f - 142f, y + 4f, 128f, 28f), Message(on ? "Menu.On" : "Menu.Off", player),
+            Row(ui, y, text);
+            Button(ui, PanelWidth - 142f, y + 4f, 128f, Message(on ? "Menu.On" : "Menu.Off", player),
                 UiActionCallback(player, key, () =>
                 {
                     if (!HasUse(player.userID)) return;
                     change();
                     Save();
-                    OpenMenu(player);
-                }), on ? ColourActive : ColourButtonOff, 11);
+                    DrawSettings(player);
+                }), on ? ColourActive : ColourButton, on ? ColourActiveText : ColourText);
         }
 
         private void SetCode(BasePlayer player, string text)
@@ -1417,12 +1455,12 @@ namespace Oxide.Plugins
             if (code.Length != 0 && !IsCode(code))
             {
                 Reply(player, "Code.Invalid");
-                OpenMenu(player);
+                DrawSettings(player);
                 return;
             }
             Edit(player.userID).Code = code;
             Save();
-            OpenMenu(player);
+            DrawSettings(player);
         }
 
         private void ChangeDelay(BasePlayer player, float step)
@@ -1431,13 +1469,34 @@ namespace Oxide.Plugins
             AutoCloseConfig close = _config.AutoClose;
             settings.CloseSeconds = Mathf.Clamp(CloseSecondsFor(settings) + step, close.MinimumSeconds, close.MaximumSeconds);
             Save();
-            OpenMenu(player);
+            DrawSettings(player);
         }
 
         // Positions are measured in pixels from the panel's top left corner.
-        private static RogueUiRect Px(float x, float y, float width, float height)
+        private static CuiRectTransformComponent Px(float x, float y, float width, float height)
         {
-            return new RogueUiRect("0 1", "0 1", Num(x) + " " + Num(-(y + height)), Num(x + width) + " " + Num(-y));
+            return new CuiRectTransformComponent { AnchorMin = "0 1", AnchorMax = "0 1", OffsetMin = Num(x) + " " + Num(-(y + height)), OffsetMax = Num(x + width) + " " + Num(-y) };
+        }
+
+        private static void Box(CuiElementContainer ui, float x, float y, float width, string color, string name)
+        {
+            ui.Add(new CuiElement { Name = name, Parent = UiMenu, Components = { new CuiImageComponent { Color = color }, Px(x, y, width, 28f) } });
+        }
+
+        private static void Label(CuiElementContainer ui, string text, float x, float y, float width, float height, int size, string color, TextAnchor align)
+        {
+            ui.Add(new CuiElement { Parent = UiMenu, Components = { new CuiTextComponent { Text = text, FontSize = size, Color = color, Align = align }, Px(x, y, width, height) } });
+        }
+
+        private static void Button(CuiElementContainer ui, float x, float y, float width, string text, string command, string color, string textColor)
+        {
+            CuiRectTransformComponent at = Px(x, y, width, 28f);
+            ui.Add(new CuiButton
+            {
+                Button = { Command = command, Color = color },
+                Text = { Text = text, FontSize = 12, Color = textColor, Align = TextAnchor.MiddleCenter },
+                RectTransform = { AnchorMin = at.AnchorMin, AnchorMax = at.AnchorMax, OffsetMin = at.OffsetMin, OffsetMax = at.OffsetMax }
+            }, UiMenu);
         }
 
         private static string Num(float value)

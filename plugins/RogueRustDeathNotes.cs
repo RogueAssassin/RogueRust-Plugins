@@ -19,7 +19,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-	[Info("RogueRustDeathNotes", "RogueAssassin", "2.5.12")]
+	[Info("RogueRustDeathNotes", "RogueAssassin", "2.5.13")]
 	[Description("RogueRustDeathNotes - RogueRust death notification engine, based on the original Death Notes concept, with integrated native GUI output and per-player controls.")]
 	public sealed class RogueRustDeathNotes : RogueRustPlugin
 	{
@@ -41,9 +41,9 @@ namespace Oxide.Plugins
         [RoguePermission]
         private const string TeamOnlyPermission = "roguerustdeathnotes.seeteamonly";
 
-		private const string PluginVersion = "2.5.12";
+		private const string PluginVersion = "2.5.13";
 
-		private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 12);
+		private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 5, 13);
 
 		private static RogueRustDeathNotes _instance;
 
@@ -2371,15 +2371,15 @@ namespace Oxide.Plugins
             {
                 [JsonProperty("Enable native GUI notifications")] public bool EnableNativeGui;
                 [JsonProperty("GUI - Notification display duration in seconds")] public float GuiDuration = 6f;
-                [JsonProperty("GUI - Background RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiBackgroundColor = "0.055 0.06 0.07 0.94";
-                [JsonProperty("GUI - Death message text RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiTextColor = "0.90 0.92 0.94 1";
+                [JsonProperty("GUI - Background RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiBackgroundColor = "0.035 0.035 0.031 0.9";
+                [JsonProperty("GUI - Death message text RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiTextColor = "0.89 0.86 0.81 1";
                 [JsonProperty("GUI - Screen position minimum anchor (x y, each 0-1)")] public string GuiAnchorMin = "0.665 0.825";
                 [JsonProperty("GUI - Screen position maximum anchor (x y, each 0-1)")] public string GuiAnchorMax = "0.985 0.945";
                 [JsonProperty("GUI - Death message font size")] public int GuiFontSize = 12;
                 [JsonProperty("GUI - Title text shown above the death message")] public string GuiTitle = "ROGUERUSTDEATHNOTES";
                 [JsonProperty("GUI - Title font size")] public int GuiTitleFontSize = 10;
-                [JsonProperty("GUI - Title RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiTitleColor = "0.72 0.78 0.82 1";
-                [JsonProperty("GUI - Left accent bar RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiAccentColor = "0.50 0.82 0.00 1";
+                [JsonProperty("GUI - Title RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiTitleColor = "0.55 0.53 0.49 1";
+                [JsonProperty("GUI - Left accent bar RGBA color (Rust CUI format: red green blue alpha, each 0-1)")] public string GuiAccentColor = "0.365 0.447 0.224 0.9";
             }
 
             // Compatibility accessors keep the existing death engine untouched.
@@ -2426,8 +2426,13 @@ namespace Oxide.Plugins
                 OutputModules.GuiFontSize = Mathf.Clamp(OutputModules.GuiFontSize, 10, 30);
                 OutputModules.GuiTitleFontSize = Mathf.Clamp(OutputModules.GuiTitleFontSize, 8, 24);
                 OutputModules.GuiTitle ??= "ROGUERUSTDEATHNOTES";
-                OutputModules.GuiTitleColor ??= "0.72 0.78 0.82 1";
-                OutputModules.GuiAccentColor ??= "0.50 0.82 0.00 1";
+                OutputModules.GuiTitleColor ??= "0.55 0.53 0.49 1";
+                OutputModules.GuiAccentColor ??= "0.365 0.447 0.224 0.9";
+                // 2.5.13: colours still at the old defaults take the /info menu's; a colour the owner chose is kept.
+                if (OutputModules.GuiBackgroundColor == "0.055 0.06 0.07 0.94") OutputModules.GuiBackgroundColor = "0.035 0.035 0.031 0.9";
+                if (OutputModules.GuiTextColor == "0.90 0.92 0.94 1") OutputModules.GuiTextColor = "0.89 0.86 0.81 1";
+                if (OutputModules.GuiTitleColor == "0.72 0.78 0.82 1") OutputModules.GuiTitleColor = "0.55 0.53 0.49 1";
+                if (OutputModules.GuiAccentColor == "0.50 0.82 0.00 1") OutputModules.GuiAccentColor = "0.365 0.447 0.224 0.9";
                 if ((OutputModules.GuiAnchorMin == "0.675 0.865" ||
                      OutputModules.GuiAnchorMin == "0.625 0.790") &&
                     OutputModules.GuiAnchorMax == "0.985 0.945")

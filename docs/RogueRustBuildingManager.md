@@ -2,7 +2,7 @@
 
 > Upgrade, downgrade, skin and wallpaper a whole base, or grade blocks as you place or hammer them.
 
-**Version:** `1.2.8`  
+**Version:** `1.3.2`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,9 @@
 
 ## Recent Changes
 
+- **1.3.2:** The wallpaper list is solid and covers the window, so the window no longer shows through it.
+- **1.3.1:** Close is on the window itself, not in a bar across the screen.
+- **1.3.0:** The menu is restyled to match the `/info` menu: blurred background, dark top bar with Close, and the same muted colours.
 - **1.2.7:** Raid base blocks are skipped by bulk upgrade, downgrade and skin commands.
 - **1.2.6:** A building skin chosen here or in RogueRustSkins is now used by both.
 - **1.2.5:** Requires RogueRust 4.4.83. Fixes the compile error on the 18 December Rust build, where block colours changed. Undo now restores the previous block colour.
