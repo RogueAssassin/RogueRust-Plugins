@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.7.0`  
+**Version:** `1.8.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.8.0:** Adds Website, Forums, Discord and RogueRust Atlas links. Brings back the subtitle, the command count and the category on each command. Tabs redraw in one step. `Commands Per Page` is removed, as the lists scroll, and so is the upgrade code for settings older than 1.6.0.
 - **1.7.0:** The panel is redrawn in the style of the game's F1 menu: full screen with a blurred background, tabs along the top, category buttons for commands and lists that scroll instead of pages. The panel is see-through, and each player can set its size. The old colour settings are replaced by new ones, so custom colours need setting again.
 - **1.6.0:** The wake-up tip is centred and has a staff notice under it, set by `Staff Notice` under `Game Tip`. Leave it empty to hide it.
 - **1.5.0:** Adds links, such as a Discord invite, to the Information tab for players to copy.
@@ -83,11 +84,11 @@ Top bar, button, selected button, panel, cell, text and scroll bar colours in Ru
 
 ### Links
 
-Up to three links, each with a `Name` and an `Address`, shown at the bottom of the Information tab. The game cannot open a web page, so players copy the address from its box. An entry with an empty address is hidden. A `Discord` entry is ready to fill in:
+Up to four links, each with a `Name` and an `Address`, shown at the bottom of the Information tab. The game cannot open a web page, so players copy the address from its box. An entry with an empty address is hidden. `Website`, `Forums`, `Discord` and `RogueRust Atlas` entries are provided:
 
 ```json
 "Links (shown at the bottom of the Information tab; an empty address hides one)": [
-  { "Name": "Discord", "Address": "discord.example.com" }
+  { "Name": "Discord", "Address": "discord.roguegaming.com.au" }
 ]
 ```
 

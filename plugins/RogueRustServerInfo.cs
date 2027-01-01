@@ -11,14 +11,14 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.7.0")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.8.0")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.7.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 7, 0);
+        private const string PluginVersion = "1.8.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 0);
 
         // The menu is three layers so that only the part that changed is resent: the backdrop is drawn once
         // when the menu opens, the bars on a tab or category change, and the content with them.
@@ -37,8 +37,7 @@ namespace Oxide.Plugins
         private const int TabCommands = 1;
         private const int TabAdmin = 2;
         private const int TabFeatures = 3;
-        private const int MaximumInfoLines = 16;
-        private const int MaximumLinks = 3;
+        private const int MaximumLinks = 4;
 
         private Configuration _config;
         private readonly Dictionary<ulong, ViewState> _views = new Dictionary<ulong, ViewState>();
@@ -89,7 +88,13 @@ namespace Oxide.Plugins
 
         private static List<LinkEntry> DefaultLinks()
         {
-            return new List<LinkEntry> { new LinkEntry { Name = "Discord" } };
+            return new List<LinkEntry>
+            {
+                new LinkEntry { Name = "Website", Address = "www.roguegaming.com.au/community/" },
+                new LinkEntry { Name = "Forums" },
+                new LinkEntry { Name = "Discord", Address = "discord.roguegaming.com.au" },
+                new LinkEntry { Name = "RogueRust Atlas (everything in game)", Address = "api.roguegaming.com.au" }
+            };
         }
 
         private sealed class GeneralSettings
@@ -102,9 +107,6 @@ namespace Oxide.Plugins
 
             [JsonProperty("Panel Footer")]
             public string Footer = "Type /info at any time to open this panel.";
-
-            [JsonProperty("Commands Per Page")]
-            public int CommandsPerPage = 10;
 
             [JsonProperty("Treat Auth Level 2 (Owner) As Admin")]
             public bool AuthLevelIsAdmin = true;
@@ -244,19 +246,6 @@ namespace Oxide.Plugins
                 Permission = permission,
                 Plugin = plugin,
                 Show = show
-            };
-        }
-
-        // The information page shipped before 1.2.0. A config still holding it is moved to the new page.
-        private static List<string> OldInfoLines()
-        {
-            return new List<string>
-            {
-                "# Welcome, {player.name}", "You are playing on {server.name}.",
-                "Players online: {players.online} / {players.max}", "", "# Getting started",
-                "Open the Commands tab to see every command available to you.",
-                "Type /info at any time to open this panel again.", "", "# Rules",
-                "Edit these lines in oxide/config/RogueRustServerInfo.json."
             };
         }
 
@@ -440,17 +429,9 @@ namespace Oxide.Plugins
             if (_config.Links == null) _config.Links = DefaultLinks();
             if (_config.Commands == null) _config.Commands = DefaultCommands();
             if (_config.Features == null) _config.Features = DefaultFeatures();
-            _config.General.CommandsPerPage = Math.Max(4, Math.Min(_config.General.CommandsPerPage, 14));
-            if (_config.Version < new VersionNumber(1, 1, 0)) UpgradeTo110();
             if (_config.Version < CurrentVersion)
             {
-                if (_config.Version < new VersionNumber(1, 2, 0) && System.Linq.Enumerable.SequenceEqual(_config.InfoLines, OldInfoLines()))
-                    _config.InfoLines = DefaultInfoLines();
-                if (_config.Version < new VersionNumber(1, 3, 0) && !_config.Features.Exists(entry => entry != null && entry.Plugin == "RogueRustRaidBases"))
-                    _config.Features.Add(DefaultFeatures().Find(entry => entry.Plugin == "RogueRustRaidBases"));
-                if (_config.Version < new VersionNumber(1, 4, 0) && !_config.Features.Exists(entry => entry != null && entry.Plugin == "RogueRustLocker"))
-                    _config.Features.Add(DefaultFeatures().Find(entry => entry.Plugin == "RogueRustLocker"));
-                AddNewDefaultCommands(_config.Version);
+                if (_config.Version < new VersionNumber(1, 8, 0)) AddNewDefaultLinks();
                 _config.Version = CurrentVersion;
             }
 
@@ -458,61 +439,19 @@ namespace Oxide.Plugins
             BuildCommandIndex();
         }
 
-        // 1.1.0: the panel opens with /info instead of /help, and entries know which plugin they belong to.
-        private void UpgradeTo110()
+        // 1.8.0: website, forum and Atlas links. The owner's own entries and addresses are kept.
+        private void AddNewDefaultLinks()
         {
-            if (_config.GameTip.Message != null)
-                _config.GameTip.Message = _config.GameTip.Message.Replace("/help", "/info");
-
-            var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (CommandEntry entry in DefaultCommands())
-                owners[NormalizeCommand(entry.Command)] = entry.Plugin;
-
-            foreach (CommandEntry entry in _config.Commands)
+            var links = new List<LinkEntry>();
+            foreach (LinkEntry standard in DefaultLinks())
             {
-                string owner;
-                if (entry != null && string.IsNullOrWhiteSpace(entry.Plugin) &&
-                    owners.TryGetValue(NormalizeCommand(entry.Command), out owner))
-                    entry.Plugin = owner;
+                LinkEntry own = _config.Links.Find(link => link != null && string.Equals(link.Name, standard.Name, StringComparison.OrdinalIgnoreCase));
+                if (own != null && string.IsNullOrWhiteSpace(own.Address)) own.Address = standard.Address;
+                links.Add(own ?? standard);
             }
-        }
-
-        // Default entries added after the first release, keyed by EntryKey, with the version that added them.
-        // Add a line here whenever DefaultCommands gains an entry.
-        private static readonly Dictionary<string, VersionNumber> DefaultCommandsAddedIn = new Dictionary<string, VersionNumber>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["default:bm"] = new VersionNumber(1, 1, 2),
-            ["default:up"] = new VersionNumber(1, 1, 2),
-            ["default:down"] = new VersionNumber(1, 1, 2),
-            ["default:recycler"] = new VersionNumber(1, 2, 0),
-            ["default:raidbase"] = new VersionNumber(1, 3, 0),
-            ["default:locker"] = new VersionNumber(1, 4, 0),
-            ["default:teamaccess"] = new VersionNumber(1, 4, 0),
-            ["default:autolock"] = new VersionNumber(1, 4, 0),
-            ["default:autoclose"] = new VersionNumber(1, 4, 0)
-        };
-
-        // Runs once per plugin update: appends only the defaults introduced after the config's version, so an
-        // entry the owner deleted stays deleted across updates.
-        private void AddNewDefaultCommands(VersionNumber storedVersion)
-        {
-            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (CommandEntry entry in _config.Commands)
-                if (entry != null) existing.Add(EntryKey(entry));
-
-            foreach (CommandEntry entry in DefaultCommands())
-            {
-                string key = EntryKey(entry);
-                VersionNumber addedIn;
-                if (DefaultCommandsAddedIn.TryGetValue(key, out addedIn) && addedIn > storedVersion && existing.Add(key))
-                    _config.Commands.Add(entry);
-            }
-        }
-
-        private static string EntryKey(CommandEntry entry)
-        {
-            bool admin = string.Equals(entry.Audience, AudienceAdmin, StringComparison.OrdinalIgnoreCase);
-            return (admin ? "admin:" : "default:") + NormalizeCommand(entry.Command);
+            foreach (LinkEntry link in _config.Links)
+                if (link != null && !links.Contains(link)) links.Add(link);
+            _config.Links = links;
         }
 
         protected override void SaveConfig()
@@ -644,10 +583,6 @@ namespace Oxide.Plugins
             public bool Open;
             public int Tab = TabInfo;
             public string Category = string.Empty;
-        }
-
-        private void Init()
-        {
         }
 
         private void OnServerInitialized()
@@ -877,8 +812,14 @@ namespace Oxide.Plugins
                 view.Open = true;
             }
 
-            float below = DrawBars(player, view, admin);
-            DrawContent(player, view, admin, below);
+            bool listing = view.Tab == TabCommands || view.Tab == TabAdmin;
+            List<CommandEntry> commands = listing ? GetVisibleCommands(player, view.Tab, admin) : null;
+            List<CommandEntry> shown = !listing || view.Category.Length == 0
+                ? commands
+                : commands.FindAll(entry => string.Equals(entry.Category, view.Category, StringComparison.OrdinalIgnoreCase));
+
+            float below = DrawBars(player, view, admin, commands, shown);
+            DrawContent(player, view, below, shown);
         }
 
         private void EnsureCursor(BasePlayer player)
@@ -917,12 +858,12 @@ namespace Oxide.Plugins
         }
 
         // Tab bar along the top, category buttons under it.
-        private float DrawBars(BasePlayer player, ViewState view, bool admin)
+        private float DrawBars(BasePlayer player, ViewState view, bool admin, List<CommandEntry> commands, List<CommandEntry> shown)
         {
             ThemeSettings theme = _config.Theme;
             var ui = new CuiElementContainer();
             CuiRectTransformComponent window = Window(player);
-            ui.Add(new CuiPanel { Image = { Color = Transparent }, RectTransform = { AnchorMin = window.AnchorMin, AnchorMax = window.AnchorMax } }, "Overlay", UiNav);
+            ui.Add(new CuiPanel { Image = { Color = Transparent }, RectTransform = { AnchorMin = window.AnchorMin, AnchorMax = window.AnchorMax } }, "Overlay", UiNav, UiNav);
             Box(ui, UiNav, theme.Bar, "0 1", "1 1", "0 -44", "0 0", UiNav + ".top");
 
             float x = 16f;
@@ -938,9 +879,9 @@ namespace Oxide.Plugins
 
             // How far down from the top of the screen the content can start.
             float below = 56f;
-            if (view.Tab == TabCommands || view.Tab == TabAdmin)
+            if (commands != null)
             {
-                List<string> categories = GetVisibleCommands(player, view.Tab, admin)
+                List<string> categories = commands
                     .Select(entry => entry.Category).Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
                 categories.Insert(0, string.Empty);
@@ -966,10 +907,12 @@ namespace Oxide.Plugins
             float footer = GetSize(player) == SizeLarge ? 64f : 4f;
             Label(ui, UiNav, Format(_config.General.Footer, player), 11, theme.MutedText, TextAnchor.MiddleLeft,
                 "0 0", "0.7 0", Offset(20f, footer), Offset(0f, footer + 20f));
-            Label(ui, UiNav, "RogueRust ServerInfo " + PluginVersion, 11, theme.MutedText, TextAnchor.MiddleRight,
+            string version = "RogueRust ServerInfo " + PluginVersion;
+            if (shown != null)
+                version = string.Format(CultureInfo.InvariantCulture, Message("Commands.Count", player), shown.Count) + "  •  " + version;
+            Label(ui, UiNav, version, 11, theme.MutedText, TextAnchor.MiddleRight,
                 "0.7 0", "1 0", Offset(0f, footer), Offset(-20f, footer + 20f));
 
-            CuiHelper.DestroyUi(player, UiNav);
             CuiHelper.AddUi(player, ui);
             return below;
         }
@@ -985,7 +928,7 @@ namespace Oxide.Plugins
             return x + width + 6f;
         }
 
-        private void DrawContent(BasePlayer player, ViewState view, bool admin, float below)
+        private void DrawContent(BasePlayer player, ViewState view, float below, List<CommandEntry> commands)
         {
             var ui = new CuiElementContainer();
             CuiRectTransformComponent window = Window(player);
@@ -994,13 +937,12 @@ namespace Oxide.Plugins
             {
                 Image = { Color = Transparent },
                 RectTransform = { AnchorMin = window.AnchorMin, AnchorMax = window.AnchorMax, OffsetMin = Offset(16f, bottom), OffsetMax = Offset(-16f, -below) }
-            }, "Overlay", UiContent);
+            }, "Overlay", UiContent, UiContent);
 
             if (view.Tab == TabInfo) RenderInfo(ui, player);
             else if (view.Tab == TabFeatures) RenderFeatures(ui);
-            else RenderCommands(ui, player, view, admin);
+            else RenderCommands(ui, player, view, commands);
 
-            CuiHelper.DestroyUi(player, UiContent);
             CuiHelper.AddUi(player, ui);
         }
 
@@ -1029,12 +971,12 @@ namespace Oxide.Plugins
             List<LinkEntry> links = _config.Links.FindAll(link => link != null && !string.IsNullOrWhiteSpace(link.Address));
             for (int i = 0; i < links.Count && i < MaximumLinks; i++)
             {
-                y += 10f;
+                y += 4f;
                 Label(ui, left, Format(links[i].Name, player).ToUpperInvariant(), 12, theme.Text, TextAnchor.MiddleLeft,
                     "0 1", "1 1", Offset(10f, -y - 18f), Offset(-10f, -y));
                 y += 20f;
                 string box = left + ".link" + i.ToString(CultureInfo.InvariantCulture);
-                Box(ui, left, theme.Cell, "0 1", "1 1", Offset(10f, -y - 28f), Offset(-10f, -y), box);
+                Box(ui, left, theme.Cell, "0 1", "1 1", Offset(10f, -y - 26f), Offset(-10f, -y), box);
                 ui.Add(new CuiElement
                 {
                     Parent = box,
@@ -1044,10 +986,12 @@ namespace Oxide.Plugins
                         new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "8 0", OffsetMax = "-8 0" }
                     }
                 });
-                y += 30f;
+                y += 28f;
             }
 
             string right = Column(ui, player, Format(_config.General.Title, player), "0.375 0", "1 1", UiContent + ".right");
+            Label(ui, UiContent + ".right", Format(_config.General.Subtitle, player), 11, theme.MutedText, TextAnchor.MiddleRight,
+                "0.4 1", "1 1", "0 -26", "0 0");
             float height = 10f;
             foreach (string line in _config.InfoLines) height += LineHeight(line);
             string list = Scroll(ui, right, height);
@@ -1094,13 +1038,9 @@ namespace Oxide.Plugins
             }
         }
 
-        private void RenderCommands(CuiElementContainer ui, BasePlayer player, ViewState view, bool admin)
+        private void RenderCommands(CuiElementContainer ui, BasePlayer player, ViewState view, List<CommandEntry> commands)
         {
             ThemeSettings theme = _config.Theme;
-            List<CommandEntry> commands = GetVisibleCommands(player, view.Tab, admin);
-            if (view.Category.Length != 0)
-                commands = commands.FindAll(entry => string.Equals(entry.Category, view.Category, StringComparison.OrdinalIgnoreCase));
-
             Box(ui, UiContent, theme.Panel, "0 0", "1 1", "0 0", "0 0", UiContent + ".panel");
             if (commands.Count == 0)
             {
@@ -1116,7 +1056,12 @@ namespace Oxide.Plugins
                 float top = 6f + i * rowHeight;
                 string low = Offset(8f, -top - rowHeight + 4f);
                 Box(ui, list, theme.Cell, "0 1", "0.2 1", low, Offset(0f, -top), null);
-                Label(ui, list, "/" + entry.Command, 13, theme.Text, TextAnchor.MiddleRight, "0 1", "0.2 1", low, Offset(-10f, -top));
+                bool showCategory = view.Category.Length == 0;
+                Label(ui, list, "/" + entry.Command, 13, theme.Text, TextAnchor.MiddleRight, "0 1", "0.2 1",
+                    showCategory ? Offset(8f, -top - 22f) : low, Offset(-10f, -top));
+                if (showCategory)
+                    Label(ui, list, entry.Category.ToUpperInvariant(), 9, theme.MutedText, TextAnchor.MiddleRight, "0 1", "0.2 1",
+                        low, Offset(-10f, -top - 20f), TextFont);
                 Label(ui, list, entry.Description, 12, theme.Text, TextAnchor.MiddleLeft, "0.2 1", "0.66 1", Offset(10f, -top - rowHeight + 4f), Offset(0f, -top), TextFont);
                 Label(ui, list, entry.Usage.Length == 0 ? "/" + entry.Command : entry.Usage, 11, theme.MutedText, TextAnchor.MiddleLeft,
                     "0.66 1", "1 1", Offset(6f, -top - rowHeight + 4f), Offset(-20f, -top), TextFont);
