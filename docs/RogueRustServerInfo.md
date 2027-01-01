@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.6.0`  
+**Version:** `1.7.0`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.7.0:** The panel is redrawn in the style of the game's F1 menu: full screen with a blurred background, tabs along the top, category buttons for commands and lists that scroll instead of pages. The panel is see-through, and each player can set its size. The old colour settings are replaced by new ones, so custom colours need setting again.
 - **1.6.0:** The wake-up tip is centred and has a staff notice under it, set by `Staff Notice` under `Game Tip`. Leave it empty to hide it.
 - **1.5.0:** Adds links, such as a Discord invite, to the Information tab for players to copy.
 - **1.4.1:** Follows the recycler plugin's new name, RogueRustDeployableItems.
@@ -27,14 +28,15 @@
 
 ## Features
 
-- `/info` opens a panel styled to match the RogueRust administration menu, starting on an information page you write yourself.
+- `/info` opens a full-screen panel styled like the game's F1 menu, starting on an information page you write yourself.
+- The **SIZE** button switches between large (full screen), medium and small. Each player's choice is kept until the plugin reloads.
 - A **Features** tab names each mod the server runs and says what it does.
 - A **Commands** tab lists player commands. An **Admin Commands** tab appears only for admins.
 - Commands registered through RogueRust are collected automatically and written into the config, where they can be edited, re-filed or hidden.
 - Each entry can name its plugin and is hidden while that plugin is not loaded, so the list always matches what is installed.
 - Player commands that need a permission the player lacks are hidden.
 - A game tip on first wake-up tells players to type `/info`.
-- The window frame is sent once; tab and page changes resend only the part that changed, and the cursor is held separately so it does not flicker.
+- The blurred background is sent once; tab and category changes resend only the bars and the content, and the cursor is held separately so it does not flicker.
 
 ## Permissions
 
@@ -60,7 +62,6 @@ Configuration file: `config/RogueRustServerInfo.json`
 | Panel Title | `{server.name}` |
 | Panel Subtitle | `SERVER INFORMATION  •  COMMANDS` |
 | Panel Footer | `Type /info at any time to open this panel.` |
-| Commands Per Page | `10` (4–14) |
 | Treat Auth Level 2 (Owner) As Admin | `true` |
 | Hide Player Commands The Player Lacks Permission For | `true` |
 | Add Newly Registered RogueRust Commands To The Commands List Automatically | `true` |
@@ -76,9 +77,9 @@ Configuration file: `config/RogueRustServerInfo.json`
 | Display Seconds | `12` |
 | Show Again Every (Minutes, 0 = Once Per Connection) | `0` |
 
-### Theme
+### Colours
 
-Window, header, navigation, body, footer, surface, accent, brand, danger and text colours in Rust CUI format (`red green blue alpha`, each 0–1), plus the world dimming behind the panel. The defaults match the RogueRust administration menu.
+Top bar, button, selected button, panel, cell, text and scroll bar colours in Rust CUI format (`red green blue alpha`, each 0–1), plus how dark the world behind the menu is.
 
 ### Links
 

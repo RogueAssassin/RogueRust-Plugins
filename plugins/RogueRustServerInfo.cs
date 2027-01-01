@@ -1,32 +1,34 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
 using Oxide.Ext.RogueRust.Plugins;
 using Oxide.Ext.RogueRust.SDK;
 using Oxide.Game.Rust.Cui;
+using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.6.0")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.7.0")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.6.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 6, 0);
+        private const string PluginVersion = "1.7.0";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 7, 0);
 
-        // The panel is three documents so that only the part that changed is resent:
-        // the shell is drawn once when the panel opens, the navigation on a tab change,
-        // and the content on a tab or page change.
+        // The menu is three layers so that only the part that changed is resent: the backdrop is drawn once
+        // when the menu opens, the bars on a tab or category change, and the content with them.
         private const string UiRoot = "RogueRustServerInfo.Main";
         private const string UiNav = "RogueRustServerInfo.Nav";
         private const string UiContent = "RogueRustServerInfo.Content";
         private const string UiCursor = "RogueRustServerInfo.Cursor";
-        private const string NavHost = "rrsi.nav";
-        private const string BodyHost = "rrsi.body";
+        private const string BlurMaterial = "assets/content/ui/uibackgroundblur-ingamemenu.mat";
+        private const string BoldFont = "robotocondensed-bold.ttf";
+        private const string TextFont = "robotocondensed-regular.ttf";
         private const string Transparent = "0 0 0 0";
 
         private const string AudienceDefault = "Default";
@@ -57,7 +59,7 @@ namespace Oxide.Plugins
             [JsonProperty("Game Tip", Order = 15)]
             public GameTipSettings GameTip = new GameTipSettings();
 
-            [JsonProperty("Theme (Rust CUI colours: red green blue alpha, each 0-1)", Order = 18)]
+            [JsonProperty("Colours (F1 menu style; red green blue alpha, each 0-1)", Order = 18)]
             public ThemeSettings Theme = new ThemeSettings();
 
             [JsonProperty("Information Lines (start a line with # for a heading)", Order = 20)]
@@ -141,23 +143,18 @@ namespace Oxide.Plugins
         // Defaults match the RogueRust administration menu.
         private sealed class ThemeSettings
         {
-            [JsonProperty("World Dimming Behind The Panel (0-0.6)")]
-            public float WorldDimming = 0.25f;
+            [JsonProperty("World Dimming Behind The Menu (0-1)")]
+            public float WorldDimming = 0.45f;
 
-            [JsonProperty("Window")] public string Window = "0.008 0.020 0.028 0.94";
-            [JsonProperty("Header")] public string Header = "0.012 0.035 0.045 0.97";
-            [JsonProperty("Navigation")] public string Navigation = "0.012 0.030 0.040 0.94";
-            [JsonProperty("Body")] public string Body = "0.010 0.027 0.035 0.88";
-            [JsonProperty("Footer")] public string Footer = "0.012 0.027 0.034 0.95";
-            [JsonProperty("Surface")] public string Surface = "0.018 0.045 0.056 0.96";
-            [JsonProperty("Surface Alternate")] public string SurfaceAlt = "0.025 0.060 0.072 0.98";
-            [JsonProperty("Accent")] public string Accent = "0.10 0.68 0.82 1";
-            [JsonProperty("Accent Muted")] public string AccentMuted = "0.035 0.095 0.115 0.96";
-            [JsonProperty("Brand")] public string Brand = "0.95 0.42 0.12 1";
-            [JsonProperty("Danger")] public string Danger = "0.70 0.15 0.13 1";
-            [JsonProperty("Text")] public string Text = "0.92 0.95 0.96 1";
-            [JsonProperty("Muted Text")] public string MutedText = "0.58 0.68 0.72 1";
-            [JsonProperty("Subtitle Text")] public string SubtitleText = "0.50 0.78 0.83 1";
+            [JsonProperty("Top Bar")] public string Bar = "0 0 0 0.75";
+            [JsonProperty("Button")] public string Button = "0.12 0.12 0.114 0.85";
+            [JsonProperty("Selected Button")] public string Selected = "0.365 0.447 0.224 0.9";
+            [JsonProperty("Selected Button Text")] public string SelectedText = "0.89 0.94 0.79 1";
+            [JsonProperty("Panel")] public string Panel = "0.035 0.035 0.031 0.6";
+            [JsonProperty("Cell")] public string Cell = "0.095 0.095 0.09 0.7";
+            [JsonProperty("Text")] public string Text = "0.89 0.86 0.81 1";
+            [JsonProperty("Muted Text")] public string MutedText = "0.55 0.53 0.49 1";
+            [JsonProperty("Scroll Bar")] public string ScrollBar = "0.69 0.24 0.18 1";
         }
 
         private sealed class FeatureEntry
@@ -435,7 +432,7 @@ namespace Oxide.Plugins
             if (_config.General == null) _config.General = new GeneralSettings();
             if (_config.GameTip == null) _config.GameTip = new GameTipSettings();
             if (_config.Theme == null) _config.Theme = new ThemeSettings();
-            _config.Theme.WorldDimming = Math.Max(0f, Math.Min(_config.Theme.WorldDimming, 0.6f));
+            _config.Theme.WorldDimming = Math.Max(0f, Math.Min(_config.Theme.WorldDimming, 1f));
             _config.GameTip.DelaySeconds = Math.Max(0f, Math.Min(_config.GameTip.DelaySeconds, 120f));
             _config.GameTip.DisplaySeconds = Math.Max(2f, Math.Min(_config.GameTip.DisplaySeconds, 60f));
             _config.GameTip.RepeatMinutes = Math.Max(0f, _config.GameTip.RepeatMinutes);
@@ -636,11 +633,17 @@ namespace Oxide.Plugins
 
         #region Lifecycle
 
+        // How much of the screen the menu covers for each size a player can pick. Kept until the plugin reloads.
+        private static readonly float[] SizeShare = { 0.68f, 0.84f, 1f };
+        private static readonly string[] SizeNames = { "SMALL", "MEDIUM", "LARGE" };
+        private const int SizeLarge = 2;
+        private readonly Dictionary<ulong, int> _sizes = new Dictionary<ulong, int>();
+
         private sealed class ViewState
         {
             public bool Open;
             public int Tab = TabInfo;
-            public int Page;
+            public string Category = string.Empty;
         }
 
         private void Init()
@@ -748,7 +751,7 @@ namespace Oxide.Plugins
 
             // /info and /serverinfo open on the information page; /commands goes straight to the list.
             ViewState view = GetView(player);
-            view.Page = 0;
+            view.Category = string.Empty;
             view.Tab = TabInfo;
             if (args != null && args.Length > 0)
             {
@@ -809,16 +812,39 @@ namespace Oxide.Plugins
             if (player == null || !player.IsConnected) return;
             ViewState view = GetView(player);
             view.Tab = tab;
-            view.Page = 0;
+            view.Category = string.Empty;
             Render(player);
         }
 
-        private void ChangePage(BasePlayer player, int delta)
+        private void SelectCategory(BasePlayer player, string category)
         {
             if (player == null || !player.IsConnected) return;
-            GetView(player).Page += delta;
+            GetView(player).Category = category;
             Render(player);
         }
+
+        private int GetSize(BasePlayer player)
+        {
+            int size;
+            return _sizes.TryGetValue(player.userID, out size) ? size : SizeLarge;
+        }
+
+        private void CycleSize(BasePlayer player)
+        {
+            if (player == null || !player.IsConnected) return;
+            _sizes[player.userID] = (GetSize(player) + 1) % SizeShare.Length;
+            Render(player);
+        }
+
+        // Anchors for a window of the player's chosen size in the middle of the screen.
+        private CuiRectTransformComponent Window(BasePlayer player)
+        {
+            float edge = (1f - SizeShare[GetSize(player)]) / 2f;
+            return new CuiRectTransformComponent { AnchorMin = Offset3(edge, edge), AnchorMax = Offset3(1f - edge, 1f - edge) };
+        }
+
+        private static string Offset3(float x, float y) =>
+            x.ToString("0.###", CultureInfo.InvariantCulture) + " " + y.ToString("0.###", CultureInfo.InvariantCulture);
 
         private void Close(BasePlayer player)
         {
@@ -826,10 +852,10 @@ namespace Oxide.Plugins
             ViewState view;
             if (!_views.TryGetValue(player.userID, out view) || !view.Open) return;
             view.Open = false;
-            DestroyUi(player, UiContent);
-            DestroyUi(player, UiNav);
-            DestroyUi(player, UiRoot);
-            DestroyUi(player, UiCursor);
+            CuiHelper.DestroyUi(player, UiContent);
+            CuiHelper.DestroyUi(player, UiNav);
+            CuiHelper.DestroyUi(player, UiRoot);
+            CuiHelper.DestroyUi(player, UiCursor);
         }
 
         private void Render(BasePlayer player)
@@ -838,36 +864,27 @@ namespace Oxide.Plugins
 
             ViewState view = GetView(player);
             bool admin = IsAdmin(player);
-            // Access is re-checked on every render, so losing admin while the panel is open drops the tab.
+            // Access is re-checked on every render, so losing admin while the menu is open drops the tab.
             if (view.Tab == TabAdmin && !admin) view.Tab = TabCommands;
             if (view.Tab < TabInfo || view.Tab > TabFeatures) view.Tab = TabInfo;
 
-            RogueUiDocument nav = BuildNavigation(player, view, admin);
-            RogueUiDocument content = BuildContent(player, view, admin);
-
             if (!view.Open)
             {
-                // The shell never changes while the panel is open, so it and the cursor are sent once.
-                // Tab and page changes then replace only the small documents inside it, which keeps
-                // the window and the mouse cursor steady instead of rebuilding the whole panel.
+                // The backdrop and cursor never change while the menu is open, so they are sent once.
+                // Redrawing them would make the client release and re-capture the mouse on every click.
                 EnsureCursor(player);
-                ShowUi(player, BuildShell(player));
-                ShowUi(player, nav);
-                ShowUi(player, content);
+                DrawBackdrop(player);
                 view.Open = true;
-                return;
             }
 
-            ShowUiIfChanged(player, nav);
-            ShowUiIfChanged(player, content);
+            float below = DrawBars(player, view, admin);
+            DrawContent(player, view, admin, below);
         }
 
-        // Holds the mouse cursor for as long as the panel is open. If the cursor were owned by a
-        // panel that is redrawn, the client would release and re-capture it on every click.
         private void EnsureCursor(BasePlayer player)
         {
-            DestroyUi(player, UiCursor);
-            CuiElementContainer cursor = new CuiElementContainer();
+            CuiHelper.DestroyUi(player, UiCursor);
+            var cursor = new CuiElementContainer();
             cursor.Add(new CuiElement
             {
                 Name = UiCursor,
@@ -881,215 +898,296 @@ namespace Oxide.Plugins
             CuiHelper.AddUi(player, cursor);
         }
 
-        private RogueUiDocument NewDocument(string name, string parent)
+        private void DrawBackdrop(BasePlayer player)
         {
-            ThemeSettings theme = _config.Theme;
-            RogueUiDocument ui = CreateUi(name, parent);
-            ui.Theme.PanelColor = theme.Window;
-            ui.Theme.SurfaceColor = theme.Surface;
-            ui.Theme.MutedSurfaceColor = theme.SurfaceAlt;
-            ui.Theme.HeaderColor = theme.AccentMuted;
-            ui.Theme.ButtonColor = theme.SurfaceAlt;
-            ui.Theme.PrimaryColor = theme.Accent;
-            ui.Theme.HighlightColor = theme.Accent;
-            ui.Theme.DangerColor = theme.Danger;
-            ui.Theme.CloseColor = theme.Danger;
-            ui.Theme.TextColor = theme.Text;
-            ui.Theme.MutedTextColor = theme.MutedText;
-            ui.Theme.TitleFontSize = 20;
-            ui.Theme.BodyFontSize = 12;
-            ui.Theme.ButtonFontSize = 12;
-            return ui;
+            var ui = new CuiElementContainer();
+            string dimming = "0 0 0 " + _config.Theme.WorldDimming.ToString("0.##", CultureInfo.InvariantCulture);
+            ui.Add(new CuiElement
+            {
+                Name = UiRoot,
+                Parent = "Overlay",
+                Components =
+                {
+                    new CuiImageComponent { Color = dimming, Material = BlurMaterial },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+                }
+            });
+            CuiHelper.DestroyUi(player, UiRoot);
+            CuiHelper.AddUi(player, ui);
         }
 
-        private RogueUiDocument BuildShell(BasePlayer player)
+        // Tab bar along the top, category buttons under it.
+        private float DrawBars(BasePlayer player, ViewState view, bool admin)
         {
             ThemeSettings theme = _config.Theme;
-            RogueUiDocument ui = NewDocument(UiRoot, "Overlay");
-            string dimming = "0 0 0 " + theme.WorldDimming.ToString("0.##", CultureInfo.InvariantCulture);
+            var ui = new CuiElementContainer();
+            CuiRectTransformComponent window = Window(player);
+            ui.Add(new CuiPanel { Image = { Color = Transparent }, RectTransform = { AnchorMin = window.AnchorMin, AnchorMax = window.AnchorMax } }, "Overlay", UiNav);
+            Box(ui, UiNav, theme.Bar, "0 1", "1 1", "0 -44", "0 0", UiNav + ".top");
 
-            ui.Panel(UiRoot, "Overlay", RogueUiRect.Full, dimming, cursorEnabled: false);
-            ui.Panel("rrsi.frame", UiRoot, Rect(0.17f, 0.13f, 0.83f, 0.87f), theme.Window);
-            ui.Panel("rrsi.header", "rrsi.frame", Rect(0f, 0.905f, 1f, 1f), theme.Header);
-            ui.Panel(NavHost, "rrsi.frame", Rect(0f, 0.055f, 0.19f, 0.905f), theme.Navigation);
-            ui.Panel(BodyHost, "rrsi.frame", Rect(0.19f, 0.055f, 1f, 0.905f), theme.Body);
-            ui.Panel("rrsi.footer", "rrsi.frame", Rect(0f, 0f, 1f, 0.055f), theme.Footer);
+            float x = 16f;
+            x = TabButton(ui, player, view, x, TabInfo, "tab.info", Message("Tab.Info", player));
+            x = TabButton(ui, player, view, x, TabFeatures, "tab.features", Message("Tab.Features", player));
+            x = TabButton(ui, player, view, x, TabCommands, "tab.commands", Message("Tab.Commands", player));
+            if (admin) TabButton(ui, player, view, x, TabAdmin, "tab.admin", Message("Tab.Admin", player));
 
-            ui.Panel("rrsi.logo", "rrsi.header", Rect(0.014f, 0.16f, 0.062f, 0.84f), "0.045 0.13 0.16 0.94");
-            ui.Label("rrsi.logo.text", "rrsi.logo", RogueUiRect.Full, "RR", 15, theme.Brand, "MiddleCenter");
-            ui.Label("rrsi.title", "rrsi.header", Rect(0.075f, 0.42f, 0.93f, 0.92f), Format(_config.General.Title, player), 17, theme.Text, "MiddleLeft");
-            ui.Label("rrsi.subtitle", "rrsi.header", Rect(0.075f, 0.08f, 0.93f, 0.44f), Format(_config.General.Subtitle, player), 9, theme.SubtitleText, "MiddleLeft");
-            ui.Button("rrsi.close", "rrsi.header", Rect(0.952f, 0.22f, 0.988f, 0.78f), "×",
-                UiActionCallback(player, "close", () => Close(player)), theme.Danger, 15);
+            Button(ui, UiNav + ".top", UiActionCallback(player, "close", () => Close(player)), "×  CLOSE",
+                theme.Button, theme.Text, "1 0.5", "-104 -15", "-16 15");
+            Button(ui, UiNav + ".top", UiActionCallback(player, "size", () => CycleSize(player)), "SIZE: " + SizeNames[GetSize(player)],
+                theme.Button, theme.Text, "1 0.5", "-230 -15", "-110 15");
 
-            ui.Label("rrsi.footer.left", "rrsi.footer", Rect(0.015f, 0f, 0.70f, 1f), Format(_config.General.Footer, player), 9, theme.MutedText, "MiddleLeft");
-            ui.Label("rrsi.footer.right", "rrsi.footer", Rect(0.70f, 0f, 0.985f, 1f), "RogueRust ServerInfo " + PluginVersion, 9, theme.MutedText, "MiddleRight");
-            return ui;
+            // How far down from the top of the screen the content can start.
+            float below = 56f;
+            if (view.Tab == TabCommands || view.Tab == TabAdmin)
+            {
+                List<string> categories = GetVisibleCommands(player, view.Tab, admin)
+                    .Select(entry => entry.Category).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
+                categories.Insert(0, string.Empty);
+
+                float left = 16f, top = -52f;
+                foreach (string category in categories)
+                {
+                    string label = category.Length == 0 ? "ALL" : category.ToUpperInvariant();
+                    float width = 24f + label.Length * 7f;
+                    if (left + width > 1280f * SizeShare[GetSize(player)] - 32f) { left = 16f; top -= 30f; }
+                    bool active = string.Equals(view.Category, category, StringComparison.OrdinalIgnoreCase);
+                    string picked = category;
+                    Button(ui, UiNav,
+                        UiActionCallback(player, "category." + picked, () => SelectCategory(player, picked)), label,
+                        active ? theme.Selected : theme.Button, active ? theme.SelectedText : theme.Text,
+                        "0 1", Offset(left, top - 26f), Offset(left + width, top));
+                    left += width + 4f;
+                }
+                below = -top + 36f;
+            }
+
+            // A full-screen menu keeps clear of the hotbar; a smaller window has no need to.
+            float footer = GetSize(player) == SizeLarge ? 64f : 4f;
+            Label(ui, UiNav, Format(_config.General.Footer, player), 11, theme.MutedText, TextAnchor.MiddleLeft,
+                "0 0", "0.7 0", Offset(20f, footer), Offset(0f, footer + 20f));
+            Label(ui, UiNav, "RogueRust ServerInfo " + PluginVersion, 11, theme.MutedText, TextAnchor.MiddleRight,
+                "0.7 0", "1 0", Offset(0f, footer), Offset(-20f, footer + 20f));
+
+            CuiHelper.DestroyUi(player, UiNav);
+            CuiHelper.AddUi(player, ui);
+            return below;
         }
 
-        private RogueUiDocument BuildNavigation(BasePlayer player, ViewState view, bool admin)
-        {
-            RogueUiDocument ui = NewDocument(UiNav, NavHost);
-            ui.Panel(UiNav, NavHost, RogueUiRect.Full, Transparent);
-
-            NavigationButton(ui, player, view, 0, TabInfo, "tab.info", Message("Tab.Info", player));
-            NavigationButton(ui, player, view, 1, TabFeatures, "tab.features", Message("Tab.Features", player));
-            NavigationButton(ui, player, view, 2, TabCommands, "tab.commands", Message("Tab.Commands", player));
-            if (admin) NavigationButton(ui, player, view, 3, TabAdmin, "tab.admin", Message("Tab.Admin", player));
-            return ui;
-        }
-
-        private void NavigationButton(RogueUiDocument ui, BasePlayer player, ViewState view, int slot, int tab, string key, string text)
+        private float TabButton(CuiElementContainer ui, BasePlayer player, ViewState view, float x, int tab, string key, string text)
         {
             ThemeSettings theme = _config.Theme;
-            float yMax = 0.965f - slot * 0.095f;
-            float yMin = yMax - 0.075f;
             bool active = view.Tab == tab;
-            if (active) ui.Panel("rrsi.nav.rail." + tab, UiNav, Rect(0.015f, yMin, 0.035f, yMax), theme.Brand);
-            ui.Button("rrsi.nav." + tab, UiNav, Rect(0.05f, yMin, 0.94f, yMax), text.ToUpperInvariant(),
-                UiActionCallback(player, key, () => SelectTab(player, tab)),
-                active ? theme.AccentMuted : "0.012 0.030 0.040 0.42", 10);
+            float width = 40f + text.Length * 8f;
+            Button(ui, UiNav + ".top", UiActionCallback(player, key, () => SelectTab(player, tab)), text.ToUpperInvariant(),
+                active ? theme.Selected : theme.Button, active ? theme.SelectedText : theme.Text,
+                "0 0.5", Offset(x, -15f), Offset(x + width, 15f));
+            return x + width + 6f;
         }
 
-        private RogueUiDocument BuildContent(BasePlayer player, ViewState view, bool admin)
+        private void DrawContent(BasePlayer player, ViewState view, bool admin, float below)
         {
-            RogueUiDocument ui = NewDocument(UiContent, BodyHost);
-            ui.Panel(UiContent, BodyHost, RogueUiRect.Full, Transparent);
-
-            string title = view.Tab == TabInfo ? Message("Tab.Info", player)
-                : view.Tab == TabFeatures ? Message("Tab.Features", player)
-                : view.Tab == TabAdmin ? Message("Tab.Admin", player) : Message("Tab.Commands", player);
-            ui.Label("rrsi.heading", UiContent, Rect(0.03f, 0.90f, 0.97f, 0.98f), title, 16, _config.Theme.Text, "MiddleLeft");
-            ui.Panel("rrsi.heading.rule", UiContent, Rect(0.03f, 0.893f, 0.97f, 0.896f), _config.Theme.AccentMuted);
+            var ui = new CuiElementContainer();
+            CuiRectTransformComponent window = Window(player);
+            float bottom = GetSize(player) == SizeLarge ? 90f : 30f;
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = Transparent },
+                RectTransform = { AnchorMin = window.AnchorMin, AnchorMax = window.AnchorMax, OffsetMin = Offset(16f, bottom), OffsetMax = Offset(-16f, -below) }
+            }, "Overlay", UiContent);
 
             if (view.Tab == TabInfo) RenderInfo(ui, player);
-            else if (view.Tab == TabFeatures) RenderFeatures(ui, player, view);
+            else if (view.Tab == TabFeatures) RenderFeatures(ui);
             else RenderCommands(ui, player, view, admin);
-            return ui;
+
+            CuiHelper.DestroyUi(player, UiContent);
+            CuiHelper.AddUi(player, ui);
         }
 
-        private void RenderInfo(RogueUiDocument ui, BasePlayer player)
+        // Two columns, as on the game's Server page: facts and links on the left, the message on the right.
+        private void RenderInfo(CuiElementContainer ui, BasePlayer player)
         {
             ThemeSettings theme = _config.Theme;
-            const float top = 0.87f;
-            const float lineHeight = 0.052f;
-            List<LinkEntry> links = _config.Links
-                .FindAll(link => link != null && !string.IsNullOrWhiteSpace(link.Address));
-            // The links take the room of the last line.
-            int count = Math.Min(_config.InfoLines.Count, links.Count > 0 ? MaximumInfoLines - 1 : MaximumInfoLines);
-            RenderLinks(ui, player, links);
-            for (int i = 0; i < count; i++)
-            {
-                string line = _config.InfoLines[i] ?? string.Empty;
-                if (line.Trim().Length == 0) continue;
+            string left = Column(ui, player, Message("Info.Server", player), "0 0", "0.36 1", UiContent + ".left");
 
-                bool heading = line.StartsWith("#", StringComparison.Ordinal);
-                string text = Format(heading ? line.TrimStart('#').Trim() : line, player);
-                float y = top - i * lineHeight;
-                ui.Label("rrsi.info." + i, UiContent, Rect(0.03f, y - lineHeight, 0.97f, y), text,
-                    heading ? 14 : 12, heading ? theme.Accent : theme.Text, "MiddleLeft");
+            var facts = new[]
+            {
+                new[] { Message("Info.Name", player), ConVar.Server.hostname ?? string.Empty },
+                new[] { Message("Info.Players", player), BasePlayer.activePlayerList.Count.ToString(CultureInfo.InvariantCulture) + " / " + ConVar.Server.maxplayers.ToString(CultureInfo.InvariantCulture) },
+                new[] { Message("Info.You", player), player.displayName ?? string.Empty }
+            };
+            float y = 10f;
+            foreach (string[] fact in facts)
+            {
+                Box(ui, left, theme.Cell, "0 1", "0.34 1", Offset(10f, -y - 36f), Offset(0f, -y), null);
+                Label(ui, left, fact[0], 12, theme.MutedText, TextAnchor.MiddleRight, "0 1", "0.34 1", Offset(10f, -y - 36f), Offset(-8f, -y));
+                Label(ui, left, fact[1], 12, theme.Text, TextAnchor.MiddleLeft, "0.34 1", "1 1", Offset(10f, -y - 36f), Offset(-10f, -y));
+                y += 40f;
+            }
+
+            // The game cannot open a web page, so each address sits in a box the player can copy it from.
+            List<LinkEntry> links = _config.Links.FindAll(link => link != null && !string.IsNullOrWhiteSpace(link.Address));
+            for (int i = 0; i < links.Count && i < MaximumLinks; i++)
+            {
+                y += 10f;
+                Label(ui, left, Format(links[i].Name, player).ToUpperInvariant(), 12, theme.Text, TextAnchor.MiddleLeft,
+                    "0 1", "1 1", Offset(10f, -y - 18f), Offset(-10f, -y));
+                y += 20f;
+                string box = left + ".link" + i.ToString(CultureInfo.InvariantCulture);
+                Box(ui, left, theme.Cell, "0 1", "1 1", Offset(10f, -y - 28f), Offset(-10f, -y), box);
+                ui.Add(new CuiElement
+                {
+                    Parent = box,
+                    Components =
+                    {
+                        new CuiInputFieldComponent { Text = links[i].Address.Trim(), ReadOnly = true, FontSize = 12, Font = TextFont, Color = theme.Text, Align = TextAnchor.MiddleLeft },
+                        new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1", OffsetMin = "8 0", OffsetMax = "-8 0" }
+                    }
+                });
+                y += 30f;
+            }
+
+            string right = Column(ui, player, Format(_config.General.Title, player), "0.375 0", "1 1", UiContent + ".right");
+            float height = 10f;
+            foreach (string line in _config.InfoLines) height += LineHeight(line);
+            string list = Scroll(ui, right, height);
+
+            float at = 8f;
+            foreach (string raw in _config.InfoLines)
+            {
+                string line = raw ?? string.Empty;
+                float tall = LineHeight(line);
+                if (line.Trim().Length != 0)
+                {
+                    bool heading = line.StartsWith("#", StringComparison.Ordinal);
+                    string text = Format(heading ? line.TrimStart('#').Trim() : line, player);
+                    Label(ui, list, heading ? text.ToUpperInvariant() : text, heading ? 15 : 13, theme.Text,
+                        heading ? TextAnchor.LowerLeft : TextAnchor.MiddleLeft,
+                        "0 1", "1 1", Offset(12f, -at - tall), Offset(-20f, -at), heading ? BoldFont : TextFont);
+                }
+                at += tall;
             }
         }
 
-        // The game cannot open a web page, so each address sits in a box the player can copy it from.
-        private void RenderLinks(RogueUiDocument ui, BasePlayer player, List<LinkEntry> links)
+        private static float LineHeight(string line)
         {
-            ThemeSettings theme = _config.Theme;
-            int count = Math.Min(links.Count, MaximumLinks);
-            for (int i = 0; i < count; i++)
-            {
-                float width = 0.94f / count;
-                float left = 0.03f + i * width;
-                float split = left + width * 0.22f;
-                string box = "rrsi.link." + i;
-                ui.Label(box + ".name", UiContent, Rect(left, 0.015f, split, 0.08f), Format(links[i].Name, player), 12, theme.Accent, "MiddleLeft");
-                ui.Panel(box, UiContent, Rect(split, 0.015f, left + width - 0.01f, 0.08f), theme.SurfaceAlt)
-                  .Input(box + ".address", box, Rect(0.03f, 0f, 0.97f, 1f), links[i].Address.Trim(), string.Empty, 12, theme.Text, 128);
-            }
+            if (string.IsNullOrWhiteSpace(line)) return 12f;
+            return line.StartsWith("#", StringComparison.Ordinal) ? 28f : 22f;
         }
 
-        private void RenderFeatures(RogueUiDocument ui, BasePlayer player, ViewState view)
+        // Cards in two columns.
+        private void RenderFeatures(CuiElementContainer ui)
         {
             ThemeSettings theme = _config.Theme;
-            int perPage = _config.General.CommandsPerPage;
-            int pageCount = Math.Max(1, (_features.Count + perPage - 1) / perPage);
-            view.Page = Math.Max(0, Math.Min(view.Page, pageCount - 1));
-
-            const float top = 0.875f;
-            const float bottom = 0.105f;
-            float rowHeight = (top - bottom) / perPage;
-            int first = view.Page * perPage;
-            int last = Math.Min(_features.Count, first + perPage);
-            for (int i = first; i < last; i++)
+            Box(ui, UiContent, theme.Panel, "0 0", "1 1", "0 0", "0 0", UiContent + ".panel");
+            const float card = 58f;
+            string list = Scroll(ui, UiContent + ".panel", (_features.Count + 1) / 2 * card + 8f);
+            for (int i = 0; i < _features.Count; i++)
             {
                 FeatureEntry entry = _features[i];
-                int slot = i - first;
-                float y = top - slot * rowHeight;
-                string row = "rrsi.feature." + slot;
-                ui.Panel(row, UiContent, Rect(0.03f, y - rowHeight + 0.008f, 0.97f, y), slot % 2 == 0 ? theme.Surface : theme.SurfaceAlt)
-                  .Label(row + ".name", row, Rect(0.015f, 0f, 0.27f, 1f), entry.Name, 12, theme.Accent, "MiddleLeft")
-                  .Label(row + ".description", row, Rect(0.28f, 0f, 0.985f, 1f), entry.Description, 10, theme.Text, "MiddleLeft");
+                float top = 8f + i / 2 * card;
+                string box = UiContent + ".feature" + i.ToString(CultureInfo.InvariantCulture);
+                Box(ui, list, theme.Cell, i % 2 == 0 ? "0 1" : "0.5 1", i % 2 == 0 ? "0.5 1" : "1 1",
+                    Offset(8f, -top - card + 6f), Offset(i % 2 == 0 ? -4f : -18f, -top), box);
+                Label(ui, box, entry.Name.ToUpperInvariant(), 13, theme.Text, TextAnchor.MiddleLeft, "0 0.55", "1 1", "10 0", "-10 -2");
+                Label(ui, box, entry.Description, 11, theme.MutedText, TextAnchor.MiddleLeft, "0 0", "1 0.55", "10 2", "-10 0", TextFont);
             }
-
-            RenderPager(ui, player, view, pageCount);
         }
 
-        private void RenderCommands(RogueUiDocument ui, BasePlayer player, ViewState view, bool admin)
+        private void RenderCommands(CuiElementContainer ui, BasePlayer player, ViewState view, bool admin)
         {
             ThemeSettings theme = _config.Theme;
             List<CommandEntry> commands = GetVisibleCommands(player, view.Tab, admin);
-            int perPage = _config.General.CommandsPerPage;
-            int pageCount = Math.Max(1, (commands.Count + perPage - 1) / perPage);
-            view.Page = Math.Max(0, Math.Min(view.Page, pageCount - 1));
+            if (view.Category.Length != 0)
+                commands = commands.FindAll(entry => string.Equals(entry.Category, view.Category, StringComparison.OrdinalIgnoreCase));
 
+            Box(ui, UiContent, theme.Panel, "0 0", "1 1", "0 0", "0 0", UiContent + ".panel");
             if (commands.Count == 0)
-                ui.Label("rrsi.empty", UiContent, Rect(0.03f, 0.45f, 0.97f, 0.55f), Message("Commands.None", player), 12, theme.MutedText, "MiddleCenter");
-
-            const float top = 0.875f;
-            const float bottom = 0.105f;
-            float rowHeight = (top - bottom) / perPage;
-            int first = view.Page * perPage;
-            int last = Math.Min(commands.Count, first + perPage);
-            for (int i = first; i < last; i++)
             {
-                CommandEntry entry = commands[i];
-                int slot = i - first;
-                float y = top - slot * rowHeight;
-                string row = "rrsi.row." + slot;
-                string usage = entry.Usage.Length == 0 ? "/" + entry.Command : entry.Usage;
-
-                ui.Panel(row, UiContent, Rect(0.03f, y - rowHeight + 0.008f, 0.97f, y), slot % 2 == 0 ? theme.Surface : theme.SurfaceAlt)
-                  .Label(row + ".command", row, Rect(0.015f, 0f, 0.25f, 1f), "/" + entry.Command, 12, theme.Accent, "MiddleLeft")
-                  .Label(row + ".description", row, Rect(0.26f, 0.46f, 0.82f, 1f), entry.Description, 10, theme.Text, "MiddleLeft")
-                  .Label(row + ".usage", row, Rect(0.26f, 0f, 0.82f, 0.50f), usage, 9, theme.MutedText, "MiddleLeft")
-                  .Label(row + ".category", row, Rect(0.83f, 0f, 0.985f, 1f), entry.Category.ToUpperInvariant(), 8, theme.SubtitleText, "MiddleRight");
+                Label(ui, UiContent + ".panel", Message("Commands.None", player), 13, theme.MutedText, TextAnchor.MiddleCenter, "0 0", "1 1", "0 0", "0 0");
+                return;
             }
 
-            ui.Label("rrsi.count", UiContent, Rect(0.03f, 0.02f, 0.33f, 0.085f),
-                string.Format(CultureInfo.InvariantCulture, Message("Commands.Count", player), commands.Count),
-                10, theme.MutedText, "MiddleLeft");
-
-            RenderPager(ui, player, view, pageCount);
+            const float rowHeight = 38f;
+            string list = Scroll(ui, UiContent + ".panel", commands.Count * rowHeight + 8f);
+            for (int i = 0; i < commands.Count; i++)
+            {
+                CommandEntry entry = commands[i];
+                float top = 6f + i * rowHeight;
+                string low = Offset(8f, -top - rowHeight + 4f);
+                Box(ui, list, theme.Cell, "0 1", "0.2 1", low, Offset(0f, -top), null);
+                Label(ui, list, "/" + entry.Command, 13, theme.Text, TextAnchor.MiddleRight, "0 1", "0.2 1", low, Offset(-10f, -top));
+                Label(ui, list, entry.Description, 12, theme.Text, TextAnchor.MiddleLeft, "0.2 1", "0.66 1", Offset(10f, -top - rowHeight + 4f), Offset(0f, -top), TextFont);
+                Label(ui, list, entry.Usage.Length == 0 ? "/" + entry.Command : entry.Usage, 11, theme.MutedText, TextAnchor.MiddleLeft,
+                    "0.66 1", "1 1", Offset(6f, -top - rowHeight + 4f), Offset(-20f, -top), TextFont);
+            }
         }
 
-        private void RenderPager(RogueUiDocument ui, BasePlayer player, ViewState view, int pageCount)
+        private string Column(CuiElementContainer ui, BasePlayer player, string title, string anchorMin, string anchorMax, string name)
         {
-            ThemeSettings theme = _config.Theme;
-            if (pageCount <= 1) return;
-            ui.Button("rrsi.page.prev", UiContent, Rect(0.66f, 0.022f, 0.73f, 0.083f), "‹",
-                UiActionCallback(player, "page.prev", () => ChangePage(player, -1)), theme.SurfaceAlt, 14);
-            ui.Label("rrsi.page", UiContent, Rect(0.74f, 0.02f, 0.89f, 0.085f),
-                (view.Page + 1).ToString(CultureInfo.InvariantCulture) + " / " + pageCount.ToString(CultureInfo.InvariantCulture),
-                10, theme.Text, "MiddleCenter");
-            ui.Button("rrsi.page.next", UiContent, Rect(0.90f, 0.022f, 0.97f, 0.083f), "›",
-                UiActionCallback(player, "page.next", () => ChangePage(player, 1)), theme.SurfaceAlt, 14);
+            ui.Add(new CuiPanel { Image = { Color = Transparent }, RectTransform = { AnchorMin = anchorMin, AnchorMax = anchorMax } }, UiContent, name);
+            Label(ui, name, title.ToUpperInvariant(), 14, _config.Theme.Text, TextAnchor.MiddleLeft, "0 1", "1 1", "0 -26", "0 0");
+            Box(ui, name, _config.Theme.Panel, "0 0", "1 1", "0 0", "0 -32", name + ".body");
+            return name + ".body";
         }
 
-        private static RogueUiRect Rect(float minX, float minY, float maxX, float maxY)
+        // A list that scrolls with the mouse wheel; its children are placed from its top edge.
+        private string Scroll(CuiElementContainer ui, string parent, float height)
         {
-            return new RogueUiRect(
-                minX.ToString("0.####", CultureInfo.InvariantCulture) + " " + minY.ToString("0.####", CultureInfo.InvariantCulture),
-                maxX.ToString("0.####", CultureInfo.InvariantCulture) + " " + maxY.ToString("0.####", CultureInfo.InvariantCulture));
+            string name = parent + ".scroll";
+            ui.Add(new CuiElement
+            {
+                Name = name,
+                Parent = parent,
+                Components =
+                {
+                    new CuiImageComponent { Color = Transparent },
+                    new CuiScrollViewComponent
+                    {
+                        Vertical = true,
+                        Horizontal = false,
+                        MovementType = UnityEngine.UI.ScrollRect.MovementType.Clamped,
+                        ScrollSensitivity = 30f,
+                        ContentTransform = new CuiRectTransform { AnchorMin = "0 1", AnchorMax = "1 1", Pivot = "0.5 1", OffsetMin = Offset(0f, -height), OffsetMax = "0 0" },
+                        VerticalScrollbar = new CuiScrollbar { Size = 8f, HandleColor = _config.Theme.ScrollBar, TrackColor = _config.Theme.Cell, AutoHide = true }
+                    },
+                    new CuiRectTransformComponent { AnchorMin = "0 0", AnchorMax = "1 1" }
+                }
+            });
+            return name;
+        }
+
+        private static string Offset(float x, float y) =>
+            x.ToString("0.#", CultureInfo.InvariantCulture) + " " + y.ToString("0.#", CultureInfo.InvariantCulture);
+
+        private static void Box(CuiElementContainer ui, string parent, string color, string anchorMin, string anchorMax, string offsetMin, string offsetMax, string name)
+        {
+            ui.Add(new CuiPanel
+            {
+                Image = { Color = color },
+                RectTransform = { AnchorMin = anchorMin, AnchorMax = anchorMax, OffsetMin = offsetMin, OffsetMax = offsetMax }
+            }, parent, name ?? CuiHelper.GetGuid());
+        }
+
+        private static void Label(CuiElementContainer ui, string parent, string text, int size, string color, TextAnchor align,
+            string anchorMin, string anchorMax, string offsetMin, string offsetMax, string font = BoldFont)
+        {
+            ui.Add(new CuiLabel
+            {
+                Text = { Text = text, FontSize = size, Color = color, Align = align, Font = font },
+                RectTransform = { AnchorMin = anchorMin, AnchorMax = anchorMax, OffsetMin = offsetMin, OffsetMax = offsetMax }
+            }, parent);
+        }
+
+        private static void Button(CuiElementContainer ui, string parent, string command, string text, string color, string textColor,
+            string anchor, string offsetMin, string offsetMax)
+        {
+            ui.Add(new CuiButton
+            {
+                Button = { Command = command, Color = color },
+                Text = { Text = text, FontSize = 12, Color = textColor, Align = TextAnchor.MiddleCenter, Font = BoldFont },
+                RectTransform = { AnchorMin = anchor, AnchorMax = anchor, OffsetMin = offsetMin, OffsetMax = offsetMax }
+            }, parent);
         }
 
         private static string Format(string template, BasePlayer player)
@@ -1113,6 +1211,10 @@ namespace Oxide.Plugins
                 return new Dictionary<string, string>
                 {
                     ["Error.NoPermission"] = "You do not have permission to use this command.",
+                    ["Info.Server"] = "Server information",
+                    ["Info.Name"] = "Server",
+                    ["Info.Players"] = "Players",
+                    ["Info.You"] = "You",
                     ["Tab.Info"] = "Information",
                     ["Tab.Features"] = "Features",
                     ["Tab.Commands"] = "Commands",
