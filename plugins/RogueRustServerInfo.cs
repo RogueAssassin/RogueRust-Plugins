@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Oxide.Core;
 using Oxide.Core.Plugins;
@@ -11,14 +12,14 @@ using Oxide.Game.Rust.Cui;
 using UnityEngine;
 namespace Oxide.Plugins
 {
-    [Info("RogueRustServerInfo", "RogueAssassin", "1.8.0")]
+    [Info("RogueRustServerInfo", "RogueAssassin", "1.8.1")]
     [Description("In-game server information and command reference panel. Players see player commands; admins also see the admin list.")]
     public sealed class RogueRustServerInfo : RogueRustPlugin
     {
         [RoguePermission(Default = RoguePermissionLevel.Admin)]
         private const string AdminPermission = "roguerustserverinfo.admin";
-        private const string PluginVersion = "1.8.0";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 0);
+        private const string PluginVersion = "1.8.1";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(1, 8, 1);
 
         // The menu is three layers so that only the part that changed is resent: the backdrop is drawn once
         // when the menu opens, the bars on a tab or category change, and the content with them.
@@ -1020,6 +1021,12 @@ namespace Oxide.Plugins
         }
 
         // Cards in two columns.
+        // A slash command at the start of a word, so web addresses and "and/or" are left alone.
+        private static readonly Regex CommandText = new Regex(@"(?<![^\s(])/[a-z][a-z0-9_]*(\.[a-z0-9_]+)*", RegexOptions.IgnoreCase);
+
+        private static string HighlightCommands(string text) =>
+            CommandText.Replace(text ?? string.Empty, "<color=#E8D98A>$0</color>");
+
         private void RenderFeatures(CuiElementContainer ui)
         {
             ThemeSettings theme = _config.Theme;
@@ -1034,7 +1041,7 @@ namespace Oxide.Plugins
                 Box(ui, list, theme.Cell, i % 2 == 0 ? "0 1" : "0.5 1", i % 2 == 0 ? "0.5 1" : "1 1",
                     Offset(8f, -top - card + 6f), Offset(i % 2 == 0 ? -4f : -18f, -top), box);
                 Label(ui, box, entry.Name.ToUpperInvariant(), 13, theme.Text, TextAnchor.MiddleLeft, "0 0.55", "1 1", "10 0", "-10 -2");
-                Label(ui, box, entry.Description, 11, theme.MutedText, TextAnchor.MiddleLeft, "0 0", "1 0.55", "10 2", "-10 0", TextFont);
+                Label(ui, box, HighlightCommands(entry.Description), 11, theme.MutedText, TextAnchor.MiddleLeft, "0 0", "1 0.55", "10 2", "-10 0", TextFont);
             }
         }
 

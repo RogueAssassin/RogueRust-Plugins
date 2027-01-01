@@ -2,7 +2,7 @@
 
 > In-game server information and command reference panel. Players see the commands available to them; admins also get the admin list.
 
-**Version:** `1.8.0`  
+**Version:** `1.8.1`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.69 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **1.8.1:** Commands written in a feature description, such as `/skin`, are shown in a faint yellow on the Features tab.
 - **1.8.0:** Adds Website, Forums, Discord and RogueRust Atlas links. Brings back the subtitle, the command count and the category on each command. Tabs redraw in one step. `Commands Per Page` is removed, as the lists scroll, and so is the upgrade code for settings older than 1.6.0.
 - **1.7.0:** The panel is redrawn in the style of the game's F1 menu: full screen with a blurred background, tabs along the top, category buttons for commands and lists that scroll instead of pages. The panel is see-through, and each player can set its size. The old colour settings are replaced by new ones, so custom colours need setting again.
 - **1.6.0:** The wake-up tip is centred and has a staff notice under it, set by `Staff Notice` under `Game Tip`. Leave it empty to hide it.
