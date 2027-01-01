@@ -10,12 +10,12 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.12")]
+    [Info("RogueRustRandoSpawns", "RogueAssassin", "2.1.13")]
     [Description("RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.")]
     public sealed class RogueRustRandoSpawns : RogueRustPlugin
     {
-        private const string PluginVersion = "2.1.12";
-        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 12);
+        private const string PluginVersion = "2.1.13";
+        private static readonly VersionNumber CurrentVersion = new VersionNumber(2, 1, 13);
         [PluginReference]
         private Plugin ZoneManager;
 
@@ -304,7 +304,7 @@ namespace Oxide.Plugins
             int maxAttempts = Mathf.Max(1, _config.Spawn.SelectionAttempts);
             for (int attempt = 0; attempt < maxAttempts && eligible.Count > 0; attempt++)
             {
-                TerrainBiome.Enum biome = eligible[_random.Next(eligible.Count)];
+                TerrainBiome.Enum biome = PickBiome(eligible);
                 if (TryGetSpawnPoint(biome, out position))
                     return true;
 
@@ -312,6 +312,34 @@ namespace Oxide.Plugins
             }
 
             return false;
+        }
+
+        // Picks by spawn chance weight. If every biome left has a weight of 0, they are picked evenly
+        // so that a respawn still gets a position.
+        private TerrainBiome.Enum PickBiome(List<TerrainBiome.Enum> eligible)
+        {
+            int total = 0;
+            for (int i = 0; i < eligible.Count; i++)
+                total += GetSpawnWeight(eligible[i]);
+
+            if (total <= 0)
+                return eligible[_random.Next(eligible.Count)];
+
+            int roll = _random.Next(total);
+            for (int i = 0; i < eligible.Count; i++)
+            {
+                roll -= GetSpawnWeight(eligible[i]);
+                if (roll < 0)
+                    return eligible[i];
+            }
+
+            return eligible[eligible.Count - 1];
+        }
+
+        private int GetSpawnWeight(TerrainBiome.Enum biome)
+        {
+            BiomeOptions options;
+            return _config.Spawn.Biomes.TryGetValue(biome, out options) && options != null ? options.SpawnWeight : 0;
         }
 
         private bool TryGetSpawnPoint(TerrainBiome.Enum biome, out Vector3 position)
@@ -627,7 +655,10 @@ namespace Oxide.Plugins
                 foreach (KeyValuePair<TerrainBiome.Enum, BiomeOptions> entry in Spawn.Biomes)
                 {
                     if (entry.Value != null)
+                    {
                         entry.Value.MinimumOnlinePlayers = Mathf.Max(0, entry.Value.MinimumOnlinePlayers);
+                        entry.Value.SpawnWeight = Mathf.Clamp(entry.Value.SpawnWeight, 0, 10000);
+                    }
                 }
 
                 Version = CurrentVersion;
@@ -700,11 +731,11 @@ namespace Oxide.Plugins
             {
                 return new Dictionary<TerrainBiome.Enum, BiomeOptions>
                 {
-                    [TerrainBiome.Enum.Arctic] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 30 },
-                    [TerrainBiome.Enum.Tundra] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 20 },
-                    [TerrainBiome.Enum.Arid] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 10 },
-                    [TerrainBiome.Enum.Temperate] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 1 },
-                    [TerrainBiome.Enum.Jungle] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 1 }
+                    [TerrainBiome.Enum.Arctic] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 30, SpawnWeight = 1 },
+                    [TerrainBiome.Enum.Tundra] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 20, SpawnWeight = 4 },
+                    [TerrainBiome.Enum.Arid] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 10, SpawnWeight = 20 },
+                    [TerrainBiome.Enum.Temperate] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 1, SpawnWeight = 70 },
+                    [TerrainBiome.Enum.Jungle] = new BiomeOptions { Enabled = true, MinimumOnlinePlayers = 1, SpawnWeight = 5 }
                 };
             }
 
@@ -721,6 +752,10 @@ namespace Oxide.Plugins
 
             [JsonProperty("Minimum required online players before spawns from this biome will be selected")]
             public int MinimumOnlinePlayers = 1;
+
+            // A file written before this setting existed keeps the old even split.
+            [JsonProperty("Spawn chance weight compared with the other unlocked biomes (higher is picked more often)")]
+            public int SpawnWeight = 100;
         }
 
         #endregion

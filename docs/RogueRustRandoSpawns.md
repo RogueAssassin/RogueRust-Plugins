@@ -2,7 +2,7 @@
 
 > RogueRust-powered random respawn system with biome weighting, topology/zone protection, cached spawn generation and compatibility hooks.
 
-**Version:** `2.1.12`  
+**Version:** `2.1.13`  
 **Author:** RogueAssassin  
 **Frameworks:** Oxide / Carbon  
 **Required extension:** [Oxide.Ext.RogueRust](https://github.com/RogueAssassin/Oxide.Ext.RogueRust/releases) 4.4.86 or newer
@@ -11,6 +11,7 @@
 
 ## Recent Changes
 
+- **2.1.13:** Each biome has a spawn chance weight, so the harsher biomes can be made rare without turning them off. A config written by an earlier version gets `100` for every biome, which keeps the even split until you change it.
 - **2.1.12:** New spawn points made during play (when a biome runs short) are made a little each server tick instead of all at once, and the old points stay in use until the new set is ready. This happens at most once every ten minutes. `/randospawns.regenerate` still does it all at once.
 - **2.1.10:** The saved spawn points are now tied to the map version, not just the seed and size. A server that keeps one seed across Rust updates used to reuse spawn points chosen for last month's map. Needs RogueRust 4.4.86, which provides the map version. A cache saved by an older version is regenerated once.
 - **2.1.9:** Unloading or reloading the plugin no longer rewrites the spawn cache when nothing changed. The cache is saved on unload only if spawn points were pruned or a save was still pending, so a reload or shutdown skips that work (the unload took about 130 ms on a test server before this change).
@@ -67,15 +68,17 @@ Configuration file: `config/RogueRustRandoSpawns.json`
 
 ### Spawn Options
 
-Default biome thresholds:
+Biome defaults for a new config file:
 
-| Biome | Enabled | Minimum online players |
-| --- | --- | ---: |
-| Arctic | `true` | `30` |
-| Tundra | `true` | `20` |
-| Arid | `true` | `10` |
-| Temperate | `true` | `1` |
-| Jungle | `true` | `1` |
+| Biome | Enabled | Minimum online players | Spawn chance weight |
+| --- | --- | ---: | ---: |
+| Arctic | `true` | `30` | `1` |
+| Tundra | `true` | `20` | `4` |
+| Arid | `true` | `10` | `20` |
+| Temperate | `true` | `1` | `70` |
+| Jungle | `true` | `1` | `5` |
+
+Weights are compared only between the biomes unlocked by the player count. With fewer than 10 players online the defaults give Temperate about 93% of random respawns and Jungle 7%. A weight of `0` means the biome is only used when no other unlocked biome has a valid spot. A file that predates this setting is given `100` for every biome.
 
 Other defaults:
 
